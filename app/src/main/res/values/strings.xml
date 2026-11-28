@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Eclyra</string>
+    <string name="sc_listen">Konuş</string>
+    <string name="sc_listen_long">Eclyra ile konuş</string>
+    <string name="sc_camera">Soru çöz</string>
+    <string name="sc_camera_long">Fotoğraftan soru çöz</string>
+    <string name="sc_new">Yeni sohbet</string>
+    <string name="sc_new_long">Yeni sohbet başlat</string>
 </resources>

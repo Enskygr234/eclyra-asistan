@@ -72,7 +72,22 @@
                 <action android:name="android.intent.action.VOICE_COMMAND" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Hızlı Ayarlar kutucuğu -->
+        <service
+            android:name=".ListenTile"
+            android:exported="true"
+            android:icon="@drawable/ic_mic"
+            android:label="Eclyra"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".WakeWordService"

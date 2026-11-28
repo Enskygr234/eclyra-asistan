@@ -147,6 +147,14 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
             listOf(i("id", "read_notifications'tan gelen bildirim numarası"), s("message", "Gönderilecek cevap")),
             listOf("id", "message")))
         f.put(fn("device_info", "Pil yüzdesi, şarj durumu, internet bağlantısı, tarih ve saat bilgisini verir."))
+        f.put(fn("list_add", "Bir listeye (alışveriş, yapılacaklar, okunacak kitaplar vb.) madde ekler. Liste yoksa oluşturur.",
+            listOf(s("list", "Liste adı, ör. alışveriş, yapılacaklar"), s("items", "Eklenecek maddeler, virgülle ayrılmış")),
+            listOf("list", "items")))
+        f.put(fn("list_show", "Bir listenin maddelerini ya da tüm listelerin adlarını gösterir.",
+            listOf(s("list", "Liste adı. Boşsa tüm listeler."))))
+        f.put(fn("list_remove", "Listeden madde siler (alındı/yapıldı) ya da listeyi tamamen temizler.",
+            listOf(s("list", "Liste adı"), s("items", "Silinecek maddeler, virgülle ayrılmış. Boşsa listenin tamamı silinir.")),
+            listOf("list")))
         f.put(fn("remember_fact", "Kullanıcının hatırlamanı istediği kalıcı bir bilgiyi kaydeder.",
             listOf(s("fact", "Kaydedilecek bilgi")), listOf("fact")))
         f.put(fn("forget_facts", "Kaydedilmiş bilgileri siler.",
@@ -203,6 +211,9 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
         "device_info" -> deviceInfo()
         "read_notifications" -> readNotifications(a)
         "reply_notification" -> replyNotification(a)
+        "list_add" -> listAdd(a)
+        "list_show" -> listShow(a)
+        "list_remove" -> listRemove(a)
         "remember_fact" -> {
             val fact = a.optString("fact").trim()
             if (fact.isEmpty()) throw ToolError("Kaydedilecek bilgi boş")
@@ -216,6 +227,72 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
             ok("${before.size - prefs.facts.size} bilgi silindi", "🧠 Bilgiler silindi")
         }
         else -> throw ToolError("Bilinmeyen işlem: $name")
+    }
+
+    // ---------- listeler ----------
+
+    private fun splitItems(raw: String) = raw.split(',', ';', '\n')
+        .map { it.trim().trimEnd('.') }.filter { it.isNotEmpty() }
+
+    /** "Alışveriş listesi", "alışveriş" ve "alisveris" aynı listeye gitsin. */
+    private fun listKey(raw: String, existing: Set<String>): String {
+        val clean = raw.trim().lowercase(TR).removeSuffix(" listesi").removeSuffix(" listem").trim().ifEmpty { "notlar" }
+        return existing.firstOrNull { normTr(it) == normTr(clean) } ?: clean
+    }
+
+    private fun listAdd(a: JSONObject): ToolResult {
+        val all = prefs.lists.toMutableMap()
+        val key = listKey(a.optString("list"), all.keys)
+        val items = splitItems(a.optString("items"))
+        if (items.isEmpty()) throw ToolError("Eklenecek madde yok")
+        val cur = all[key].orEmpty().toMutableList()
+        val added = items.filter { n -> cur.none { normTr(it) == normTr(n) } }
+        cur += added
+        all[key] = cur.takeLast(200)
+        prefs.lists = all
+        return ok(
+            "${added.size} madde eklendi, listede ${cur.size} madde var",
+            "📝 ${key.replaceFirstChar { it.titlecase(TR) }}: ${added.ifEmpty { items }.joinToString(", ")}",
+            JSONObject().put("list", key).put("items", JSONArray(cur))
+        )
+    }
+
+    private fun listShow(a: JSONObject): ToolResult {
+        val all = prefs.lists
+        val raw = a.optString("list").trim()
+        if (raw.isEmpty()) {
+            val o = JSONObject()
+            all.forEach { (k, v) -> o.put(k, v.size) }
+            return ok(if (all.isEmpty()) "Hiç liste yok" else "${all.size} liste var", null, JSONObject().put("lists", o))
+        }
+        val key = listKey(raw, all.keys)
+        val items = all[key].orEmpty()
+        return ok(
+            if (items.isEmpty()) "\"$key\" listesi boş" else "${items.size} madde",
+            if (items.isEmpty()) null else "📝 ${key.replaceFirstChar { it.titlecase(TR) }}\n" + items.joinToString("\n") { "• $it" },
+            JSONObject().put("list", key).put("items", JSONArray(items))
+        )
+    }
+
+    private fun listRemove(a: JSONObject): ToolResult {
+        val all = prefs.lists.toMutableMap()
+        val key = listKey(a.optString("list"), all.keys)
+        val cur = all[key] ?: throw ToolError("\"$key\" adında bir liste yok")
+        val items = splitItems(a.optString("items"))
+        if (items.isEmpty()) {
+            all.remove(key)
+            prefs.lists = all
+            return ok("Liste silindi", "📝 ${key.replaceFirstChar { it.titlecase(TR) }} listesi temizlendi")
+        }
+        val gone = cur.filter { c -> items.any { normTr(c).contains(normTr(it)) || normTr(it).contains(normTr(c)) } }
+        val left = cur - gone.toSet()
+        all[key] = left
+        prefs.lists = all
+        return ok(
+            "${gone.size} madde silindi, ${left.size} madde kaldı",
+            if (gone.isEmpty()) null else "✅ ${gone.joinToString(", ")}",
+            JSONObject().put("removed", JSONArray(gone)).put("left", JSONArray(left))
+        )
     }
 
     // ---------- yardımcılar ----------

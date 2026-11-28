@@ -80,6 +80,26 @@ class Prefs(ctx: Context) {
         }
         set(v) { sp.edit().putString("facts", JSONArray(v).toString()).apply() }
 
+    /** Kullanıcının listeleri: liste adı -> maddeler (ör. "alışveriş" -> ["süt", "ekmek"]). */
+    var lists: Map<String, List<String>>
+        get() {
+            val raw = sp.getString("lists", "{}") ?: "{}"
+            return try {
+                val o = org.json.JSONObject(raw)
+                o.keys().asSequence().associateWith { k ->
+                    val a = o.getJSONArray(k)
+                    List(a.length()) { a.getString(it) }
+                }
+            } catch (e: Exception) {
+                emptyMap()
+            }
+        }
+        set(v) {
+            val o = org.json.JSONObject()
+            v.forEach { (k, items) -> if (items.isNotEmpty()) o.put(k, JSONArray(items)) }
+            sp.edit().putString("lists", o.toString()).apply()
+        }
+
     companion object {
         const val DEFAULT_MODEL = "gemini-flash-lite-latest"
         val MODELS = listOf(

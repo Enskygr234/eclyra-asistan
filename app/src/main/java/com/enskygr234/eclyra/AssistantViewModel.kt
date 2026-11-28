@@ -46,6 +46,13 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
     var pendingImage by mutableStateOf<Bitmap?>(null)
     var hint by mutableStateOf<String?>(null)
         private set
+    /** Doğal ses internetten hazırlanırken true (henüz ses çıkmıyor). */
+    var voicePreparing by mutableStateOf(false)
+        private set
+    /** Son hata, tekrar denenebilecek bir isteğe aitse true. */
+    var canRetry by mutableStateOf(false)
+        private set
+    private var lastPrompt: Pair<String, Bitmap?>? = null
 
     /** MainActivity tarafından ayarlanır: Google ses penceresini açar. */
     var onDialogNeeded: (() -> Unit)? = null
@@ -111,6 +118,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
         job?.cancel()
         voice.cancelListening()
         voice.stopSpeaking()
+        voicePreparing = false
         phase = Phase.IDLE
         level = 0f
         partial = ""
@@ -119,6 +127,25 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
     /** Uygulama arka plana geçince sadece mikrofonu bırak; düşünme/konuşma sürsün. */
     fun stopListeningOnly() {
         if (phase == Phase.LISTENING) voice.cancelListening()
+    }
+
+    /** Hata veren son isteği yeniden gönderir. */
+    fun retry() {
+        val (text, img) = lastPrompt ?: return
+        if (phase != Phase.IDLE) return
+        // son kullanıcı mesajını ve ardından gelen hata/işlem satırlarını kaldır, baştan gönder
+        val idx = messages.indexOfLast { it.role == Role.USER }
+        if (idx >= 0) while (messages.size > idx) messages.removeAt(messages.lastIndex)
+        canRetry = false
+        submit(text, img)
+    }
+
+    /** Bir mesajı (yeniden) sesli okur. */
+    fun speakMessage(text: String) {
+        voice.cancelListening()
+        voiceTurn = false
+        phase = Phase.SPEAKING
+        speak(text)
     }
 
     fun sendText(text: String) {
@@ -276,6 +303,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
         pendingImage = null
         hint = null
         chatId = null
+        canRetry = false
+        lastPrompt = null
     }
 
     fun openChat(id: String) {
@@ -340,10 +369,12 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
     }
 
     override fun onSpeakStart() {
+        voicePreparing = false
         if (phase != Phase.THINKING) phase = Phase.SPEAKING
     }
 
     override fun onSpeakDone() {
+        voicePreparing = false
         if (phase == Phase.SPEAKING) {
             phase = Phase.IDLE
             val last = messages.lastOrNull { it.role == Role.ASSISTANT }?.text?.trim().orEmpty()
@@ -359,6 +390,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
             return
         }
         pendingImage = null
+        canRetry = false
+        lastPrompt = text to image
         if (chatId == null) chatId = ChatStore.newId()
         val shown = text.ifEmpty { "Bu soruyu adım adım çöz." }
         add(Role.USER, shown, image)
@@ -427,6 +460,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
             throw e
         } catch (e: Throwable) {
             add(Role.ERROR, Gemini.friendly(e))
+            canRetry = true
             // başarısız turu geçmişten temizle ki sonraki istekler bozulmasın
             trimBrokenTail()
         } finally {
@@ -443,6 +477,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
 
     private fun speak(text: String) {
         if (prefs.naturalVoice && prefs.apiKey.isNotBlank()) {
+            voicePreparing = true
             voice.speakNatural(text, prefs.speechRate, prefs.apiKey, prefs.voiceName)
         } else voice.speak(text, prefs.speechRate)
     }
@@ -526,6 +561,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
             appendLine("- Güncel bilgi gereken her soruda (haber, maç skoru, döviz/altın, fiyat, nöbetçi eczane, etkinlik, son gelişmeler, 'şu an' ile ilgili her şey) uydurma; web_lookup aracıyla Google'da araştır, cevabı kısaca söyle ve kaynağın adını an.")
             appendLine("- Kullanıcı bildirimlerini/mesajlarını sorarsa read_notifications kullan. Bir bildirime cevap göndermeden önce göndereceğin mesajı kullanıcıya söyleyip onay al, onay gelince reply_notification kullan.")
             appendLine("- Kullanıcı bir şeyi hatırlamanı isterse remember_fact kullan.")
+            appendLine("- 'Listeme süt ekle', 'alışveriş listemde ne var', 'ekmeği aldım' gibi isteklerde list_add, list_show, list_remove kullan. Liste adı söylenmezse alışveriş için 'alışveriş', görevler için 'yapılacaklar' kullan.")
             if (facts.isNotEmpty()) {
                 appendLine()
                 appendLine("Kullanıcı hakkında hatırladıkların:")

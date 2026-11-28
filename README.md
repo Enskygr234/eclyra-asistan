@@ -19,6 +19,8 @@
 | 🌤️ **Hava durumu** | Bulunduğun yer ya da istediğin şehir için 7 güne kadar tahmin |
 | 📱 **Telefon kontrolü** | Uygulama açma, fener, ses seviyesi, müzik kontrolü, ayar sayfaları |
 | 📚 **Ders yardımcısı** | Sorunun fotoğrafını çek, adım adım çözsün |
+| 📝 **Listeler** | "Alışveriş listeme süt ekle", "Listemde ne var?", "Ekmeği aldım" |
+| ⚡ **Hızlı erişim** | Bildirim panelindeki Eclyra kutucuğu ve simgeye uzun basınca çıkan kısayollar |
 | 🧠 **Hafıza** | "Bunu hatırla: …" dediğin bilgileri sonraki sohbetlerde kullanır |
 | 🔎 **Güncel bilgi** | Haber, maç skoru, döviz, nöbetçi eczane… Google'da araştırıp kaynağıyla söyler |
 | 🗣️ **Doğal ses** | Gemini'nin insan gibi konuşan sesi, 8 farklı ses seçeneği |

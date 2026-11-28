@@ -53,19 +53,36 @@ object Gemini {
         }
     }
 
-    /** Seçili modeli dener; model yoksa (404) listedeki diğerlerine geçer ve çalışanı kaydeder. */
+    /**
+     * Seçili modeli dener.
+     * - Model yoksa (404) diğerine geçer ve çalışanı kaydeder.
+     * - Kota dolduysa (429) ya da Gemini yoğunsa (5xx) o istek için sıradaki modele geçer,
+     *   seçimi değiştirmez (kota ertesi gün yenilenince yine seçili model kullanılır).
+     */
     fun generateAuto(prefs: Prefs, system: String?, contents: JSONArray, tools: JSONArray?): JSONObject {
         val first = prefs.model.ifBlank { Prefs.DEFAULT_MODEL }
         val order = listOf(first) + Prefs.MODELS.filter { it != first }
         var last: Throwable? = null
+        var firstMissing = false
         for (m in order) {
-            try {
-                val r = generate(prefs.apiKey, m, system, contents, tools)
-                if (m != first) prefs.model = m
-                return r
-            } catch (e: GeminiException) {
-                last = e
-                if (e.code != 404) throw e
+            for (attempt in 0..1) {
+                try {
+                    val r = generate(prefs.apiKey, m, system, contents, tools)
+                    if (m != first && firstMissing) prefs.model = m
+                    return r
+                } catch (e: GeminiException) {
+                    last = e
+                    if (m == first && e.code == 404) firstMissing = true
+                    when {
+                        // Yoğunluk: kısa bekleyip aynı modeli bir kez daha dene
+                        e.code >= 500 && attempt == 0 -> Thread.sleep(1500)
+                        e.code == 404 || e.code == 429 || e.code >= 500 -> break
+                        else -> throw e
+                    }
+                } catch (e: java.net.SocketTimeoutException) {
+                    last = e
+                    if (attempt == 1) break
+                }
             }
         }
         throw last ?: GeminiException("Model bulunamadı", 404)

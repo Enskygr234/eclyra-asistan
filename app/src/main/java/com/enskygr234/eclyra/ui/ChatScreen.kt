@@ -3,7 +3,14 @@ package com.enskygr234.eclyra.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -35,7 +42,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -52,10 +58,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -65,6 +75,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,6 +84,7 @@ import com.enskygr234.eclyra.Msg
 import com.enskygr234.eclyra.Phase
 import com.enskygr234.eclyra.R
 import com.enskygr234.eclyra.Role
+import java.time.LocalTime
 
 private val SUGGESTIONS = listOf(
     "Yarın 7'de alarm kur",
@@ -84,6 +96,7 @@ private val SUGGESTIONS = listOf(
     "En yakın eczaneye yol tarifi",
     "Bugün dolar kaç?",
     "Son mesajlarımı oku",
+    "Alışveriş listeme süt ekle",
     "Bana bir fıkra anlat",
 )
 
@@ -97,12 +110,19 @@ fun ChatScreen(
     onGallery: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
+    var openMsg by remember { mutableStateOf<Long?>(null) }
+    val haptic = LocalHapticFeedback.current
+    val tapMic = {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        onMic()
+    }
     val list = rememberLazyListState()
     val empty = vm.messages.isEmpty()
     val orbSize by animateDpAsState(if (empty) 230.dp else 96.dp, label = "orbSize")
 
-    LaunchedEffect(vm.messages.size, vm.partial) {
-        val n = vm.messages.size + (if (vm.partial.isNotEmpty()) 1 else 0)
+    val thinking = vm.phase == Phase.THINKING
+    LaunchedEffect(vm.messages.size, vm.partial, thinking) {
+        val n = vm.messages.size + (if (vm.partial.isNotEmpty()) 1 else 0) + (if (thinking) 1 else 0)
         if (n > 0) list.animateScrollToItem(n - 1)
     }
 
@@ -158,7 +178,7 @@ fun ChatScreen(
                     Modifier
                         .size(orbSize)
                         .clip(CircleShape)
-                        .clickable { onMic() }
+                        .clickable { tapMic() }
                 )
                 Text(
                     statusText(vm),
@@ -185,8 +205,11 @@ fun ChatScreen(
                             .padding(top = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Şunu söylemeyi dene", color = C.Muted, fontSize = 13.sp)
-                        Spacer(Modifier.height(10.dp))
+                        Text(greeting(vm.prefs.userName), color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Bugün sana nasıl yardım edebilirim? Şunları deneyebilirsin:", color = C.Muted, fontSize = 13.sp,
+                            textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                        Spacer(Modifier.height(12.dp))
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -203,10 +226,26 @@ fun ChatScreen(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(vm.messages, key = { it.id }) { m -> Bubble(m) }
+                        val lastId = vm.messages.lastOrNull()?.id
+                        items(vm.messages, key = { it.id }) { m ->
+                            Box(Modifier.animateItem()) {
+                                Bubble(
+                                    m,
+                                    open = openMsg == m.id,
+                                    onTap = { openMsg = if (openMsg == m.id) null else m.id },
+                                    onSpeak = { openMsg = null; vm.speakMessage(m.text) },
+                                    retry = if (m.id == lastId && m.role == Role.ERROR && vm.canRetry) ({ vm.retry() }) else null
+                                )
+                            }
+                        }
                         if (vm.partial.isNotEmpty()) {
                             item(key = "partial") {
                                 Bubble(Msg(-1, Role.USER, vm.partial + " …"), ghost = true)
+                            }
+                        }
+                        if (thinking) {
+                            item(key = "typing") {
+                                Box(Modifier.animateItem()) { TypingDots() }
                             }
                         }
                     }
@@ -285,7 +324,7 @@ fun ChatScreen(
                         .clickable {
                             if (typing && !busy) {
                                 vm.sendText(input); input = ""
-                            } else onMic()
+                            } else tapMic()
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -304,7 +343,7 @@ fun ChatScreen(
 private fun statusText(vm: AssistantViewModel): String = when (vm.phase) {
     Phase.LISTENING -> "Dinliyorum…"
     Phase.THINKING -> "Düşünüyorum…"
-    Phase.SPEAKING -> "Konuşuyorum · durdurmak için dokun"
+    Phase.SPEAKING -> if (vm.voicePreparing) "Sesim hazırlanıyor…" else "Konuşuyorum · durdurmak için dokun"
     Phase.IDLE -> if (vm.wakeOn) "Küreye dokun ya da \"Hey Eclyra\" de" else "Konuşmak için küreye dokun"
 }
 
@@ -323,20 +362,71 @@ private fun Chip(text: String, onClick: () -> Unit) {
     )
 }
 
+private fun greeting(name: String): String {
+    val h = LocalTime.now().hour
+    val g = when (h) {
+        in 5..10 -> "Günaydın"
+        in 11..16 -> "İyi günler"
+        in 17..21 -> "İyi akşamlar"
+        else -> "İyi geceler"
+    }
+    return if (name.isBlank()) "$g!" else "$g, ${name.trim()}!"
+}
+
+/** Eclyra düşünürken görünen üç zıplayan nokta. */
 @Composable
-private fun Bubble(m: Msg, ghost: Boolean = false) {
+private fun TypingDots() {
+    val t = rememberInfiniteTransition(label = "typing")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp))
+                .background(C.Card)
+                .border(1.dp, C.Line, RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(3) { k ->
+                val a by t.animateFloat(
+                    initialValue = 0.25f, targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(500, delayMillis = k * 160), RepeatMode.Reverse),
+                    label = "dot$k"
+                )
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .alpha(a)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(C.Violet, C.Ice)))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(
+    m: Msg,
+    ghost: Boolean = false,
+    open: Boolean = false,
+    onTap: () -> Unit = {},
+    onSpeak: () -> Unit = {},
+    retry: (() -> Unit)? = null,
+) {
     when (m.role) {
         Role.ACTION -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Text(
                 m.text, color = C.Ice, fontSize = 13.sp,
                 modifier = Modifier
+                    .widthIn(max = 320.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(C.Ice.copy(alpha = 0.08f))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
 
-        Role.ERROR -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        Role.ERROR -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 m.text, color = C.Error, fontSize = 13.sp, textAlign = TextAlign.Center,
                 modifier = Modifier
@@ -344,6 +434,9 @@ private fun Bubble(m: Msg, ghost: Boolean = false) {
                     .background(C.Error.copy(alpha = 0.08f))
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             )
+            if (retry != null) {
+                TextButton(onClick = retry) { Text("↻  Tekrar dene", color = C.Violet, fontSize = 14.sp) }
+            }
         }
 
         Role.USER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -373,21 +466,55 @@ private fun Bubble(m: Msg, ghost: Boolean = false) {
             }
         }
 
-        Role.ASSISTANT -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-            SelectionContainer {
-                Text(
-                    markdown(m.text),
-                    color = C.Text, fontSize = 15.sp, lineHeight = 22.sp,
-                    modifier = Modifier
-                        .widthIn(max = 320.dp)
-                        .clip(RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp))
-                        .background(C.Card)
-                        .border(1.dp, C.Line, RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp))
-                        .padding(12.dp)
-                )
+        Role.ASSISTANT -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+            val shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
+            Text(
+                markdown(m.text),
+                color = C.Text, fontSize = 15.sp, lineHeight = 22.sp,
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .clip(shape)
+                    .background(C.Card)
+                    .border(1.dp, if (open) C.Violet else C.Line, shape)
+                    .clickable(onClick = onTap)
+                    .padding(12.dp)
+            )
+            AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                MsgActions(m.text, onSpeak, onDone = onTap)
             }
         }
     }
+}
+
+@Composable
+private fun MsgActions(text: String, onSpeak: () -> Unit, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val clip = LocalClipboardManager.current
+    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ActionPill("Kopyala") {
+            clip.setText(AnnotatedString(text))
+            android.widget.Toast.makeText(ctx, "Kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
+            onDone()
+        }
+        ActionPill("Sesli oku", onSpeak)
+        ActionPill("Paylaş") {
+            val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            ctx.startActivity(Intent.createChooser(i, "Paylaş"))
+            onDone()
+        }
+    }
+}
+
+@Composable
+private fun ActionPill(label: String, onClick: () -> Unit) {
+    Text(
+        label, color = C.Violet, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(C.Violet.copy(alpha = 0.10f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    )
 }
 
 /** **kalın**, `kod` ve # başlıkları basitçe biçimlendirir. */

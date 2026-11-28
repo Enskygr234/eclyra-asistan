@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uygulama simgesine uzun basınca çıkan kısayollar -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="listen"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_mic"
+        android:shortcutShortLabel="@string/sc_listen"
+        android:shortcutLongLabel="@string/sc_listen_long">
+        <intent
+            android:action="com.enskygr234.eclyra.LISTEN"
+            android:targetPackage="com.enskygr234.eclyra"
+            android:targetClass="com.enskygr234.eclyra.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="camera"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_camera"
+        android:shortcutShortLabel="@string/sc_camera"
+        android:shortcutLongLabel="@string/sc_camera_long">
+        <intent
+            android:action="com.enskygr234.eclyra.CAMERA"
+            android:targetPackage="com.enskygr234.eclyra"
+            android:targetClass="com.enskygr234.eclyra.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/sc_new"
+        android:shortcutLongLabel="@string/sc_new_long">
+        <intent
+            android:action="com.enskygr234.eclyra.NEW_CHAT"
+            android:targetPackage="com.enskygr234.eclyra"
+            android:targetClass="com.enskygr234.eclyra.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -38,6 +38,10 @@ class MainActivity : ComponentActivity() {
         @Volatile
         var visible = false
             private set
+
+        const val ACTION_LISTEN = "com.enskygr234.eclyra.LISTEN"
+        const val ACTION_CAMERA = "com.enskygr234.eclyra.CAMERA"
+        const val ACTION_NEW_CHAT = "com.enskygr234.eclyra.NEW_CHAT"
     }
 
     private val vm: AssistantViewModel by viewModels()
@@ -147,13 +151,26 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(i: Intent?) {
         if (i == null) return
         val fromWake = i.getBooleanExtra(WakeWordService.EXTRA_WAKE, false)
-        val assist = i.action == Intent.ACTION_ASSIST || i.action == Intent.ACTION_VOICE_COMMAND
+        val assist = i.action == Intent.ACTION_ASSIST || i.action == Intent.ACTION_VOICE_COMMAND ||
+            i.action == ACTION_LISTEN
         if (fromWake) showOverLock(true)
         if (fromWake || assist) {
             i.removeExtra(WakeWordService.EXTRA_WAKE)
             screen = "chat"
             window.decorView.postDelayed({ mic(forceStart = true) }, 450)
         }
+        when (i.action) {
+            ACTION_CAMERA -> {
+                screen = "chat"
+                window.decorView.post { camera() }
+            }
+            ACTION_NEW_CHAT -> {
+                screen = "chat"
+                vm.newChat()
+            }
+        }
+        // aynı intent ekran dönünce tekrar çalışmasın
+        if (i.action == ACTION_LISTEN || i.action == ACTION_CAMERA || i.action == ACTION_NEW_CHAT) i.action = Intent.ACTION_MAIN
     }
 
     private fun showOverLock(on: Boolean) {
