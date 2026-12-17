@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,11 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.enskygr234.eclyra.AssistantViewModel
@@ -81,10 +85,11 @@ fun SettingsScreen(
             .background(C.Night)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), "Geri", tint = C.Text) }
-            Text("Ayarlar", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("Ayarlar", color = C.Text, fontSize = 22.sp, fontFamily = Display, fontWeight = FontWeight.Medium)
         }
 
         Column(
@@ -94,6 +99,17 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            Section("Görünüm") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PALETTES.forEach { pal ->
+                        ThemeTile(pal, selected = C.palette.id == pal.id, modifier = Modifier.weight(1f)) {
+                            p.theme = pal.id
+                            C.use(pal.id)
+                        }
+                    }
+                }
+            }
+
             Section("Yapay zekâ (Gemini)") {
                 OutlinedTextField(
                     value = key,
@@ -104,7 +120,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     trailingIcon = {
                         Text(
-                            if (showKey) "Gizle" else "Göster", color = C.Ice, fontSize = 12.sp,
+                            if (showKey) "Gizle" else "Göster", color = C.Glow, fontSize = 13.sp,
                             modifier = Modifier
                                 .clickable { showKey = !showKey }
                                 .padding(8.dp)
@@ -112,7 +128,7 @@ fun SettingsScreen(
                     }
                 )
                 if (p.hasBuiltInKey && key.isBlank()) {
-                    Text("✓ Uygulamaya gömülü kişisel anahtar kullanılıyor", color = C.Ice, fontSize = 13.sp)
+                    Text("✓ Uygulamaya gömülü kişisel anahtar kullanılıyor", color = C.Glow, fontSize = 13.sp)
                 }
                 Link("Ücretsiz anahtar al (aistudio.google.com)") {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
@@ -129,11 +145,11 @@ fun SettingsScreen(
                         RadioButton(
                             selected = p.model == m && customModel.isBlank(),
                             onClick = { p.model = m; customModel = ""; bump() },
-                            colors = RadioButtonDefaults.colors(selectedColor = C.Violet)
+                            colors = RadioButtonDefaults.colors(selectedColor = C.Accent)
                         )
                         Column {
                             Text(m, color = C.Text, fontSize = 14.sp)
-                            Text(modelNote(m), color = C.Muted, fontSize = 12.sp)
+                            Text(modelNote(m), color = C.Muted, fontSize = 13.sp)
                         }
                     }
                 }
@@ -173,8 +189,8 @@ fun SettingsScreen(
                     vm.setWake(on)
                 }
                 vm.wakeProgress?.let { pr ->
-                    Text("Ses modeli indiriliyor… %${(pr * 100).toInt()}", color = C.Ice, fontSize = 13.sp)
-                    LinearProgressIndicator(progress = { pr }, modifier = Modifier.fillMaxWidth(), color = C.Ice)
+                    Text("Ses modeli indiriliyor… %${(pr * 100).toInt()}", color = C.Glow, fontSize = 13.sp)
+                    LinearProgressIndicator(progress = { pr }, modifier = Modifier.fillMaxWidth(), color = C.Glow)
                 }
                 vm.wakeError?.let { Text(it, color = C.Error, fontSize = 13.sp) }
                 if (vm.wakeOn && vm.wakeProgress == null) {
@@ -194,7 +210,7 @@ fun SettingsScreen(
                         }
                         if (vm.testing || vm.testHeard.isNotEmpty()) {
                             Text("Duyduğum: ${vm.testHeard}", color = C.Muted, fontSize = 13.sp)
-                            if (vm.testHit) Text("✓ \"Hey Eclyra\" algılandı!", color = C.Ice, fontSize = 14.sp)
+                            if (vm.testHit) Text("✓ \"Hey Eclyra\" algılandı!", color = C.Glow, fontSize = 14.sp)
                         }
                     }
                 }
@@ -203,7 +219,7 @@ fun SettingsScreen(
                         Text(
                             if (overlayGranted) "✓ Diğer uygulamaların üzerinde açılabilir"
                             else "Kilit ekranında ve başka uygulamadayken doğrudan açılması için \"üstte gösterme\" izni ver.",
-                            color = if (overlayGranted) C.Ice else C.Muted, fontSize = 13.sp,
+                            color = if (overlayGranted) C.Glow else C.Muted, fontSize = 13.sp,
                             modifier = Modifier.weight(1f)
                         )
                         if (!overlayGranted) {
@@ -247,10 +263,10 @@ fun SettingsScreen(
                             RadioButton(
                                 selected = p.voiceName == v,
                                 onClick = { p.voiceName = v; bump() },
-                                colors = RadioButtonDefaults.colors(selectedColor = C.Violet)
+                                colors = RadioButtonDefaults.colors(selectedColor = C.Accent)
                             )
                             Text(v, color = C.Text, fontSize = 14.sp, modifier = Modifier.width(80.dp))
-                            Text(desc, color = C.Muted, fontSize = 12.sp)
+                            Text(desc, color = C.Muted, fontSize = 13.sp)
                         }
                     }
                 }
@@ -281,7 +297,7 @@ fun SettingsScreen(
                     Text(
                         if (notifAccess) "✓ Bildirimleri okuyabiliyorum. \"Son mesajlarımı oku\" ya da \"Ahmet ne yazmış?\" diyebilirsin."
                         else "\"Son mesajlarımı oku\" ve mesajlara sesle cevap için bildirim erişimi ver.",
-                        color = if (notifAccess) C.Ice else C.Muted, fontSize = 13.sp,
+                        color = if (notifAccess) C.Glow else C.Muted, fontSize = 13.sp,
                         modifier = Modifier.weight(1f)
                     )
                     if (!notifAccess) {
@@ -293,7 +309,7 @@ fun SettingsScreen(
                 if (!notifAccess) {
                     Text(
                         "Listede Eclyra gri/kısıtlı görünürse: Ayarlar > Uygulamalar > Eclyra > sağ üstteki ⋮ > \"Kısıtlanmış ayarlara izin ver\", sonra tekrar dene.",
-                        color = C.Muted, fontSize = 12.sp
+                        color = C.Muted, fontSize = 13.sp
                     )
                 }
                 Toggle(
@@ -305,7 +321,11 @@ fun SettingsScreen(
 
             Section("Sohbet geçmişi") {
                 Text("Sohbetler sadece bu telefonda saklanır. Üstteki saat simgesinden eski sohbetlere dönebilirsin.", color = C.Muted, fontSize = 13.sp)
-                Link("Tüm sohbetleri sil") { vm.deleteAllChats() }
+                var sure by remember { mutableStateOf(false) }
+                Link(if (sure) "Emin misin? Silmek için bir daha dokun" else "Tüm sohbetleri sil", if (sure) C.Error else C.Glow) {
+                    if (sure) vm.deleteAllChats()
+                    sure = !sure
+                }
             }
 
             Section("Telefon") {
@@ -339,6 +359,31 @@ fun SettingsScreen(
     }
 }
 
+@Composable
+private fun ThemeTile(pal: Palette, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(pal.night)
+            .border(if (selected) 2.dp else 1.dp, if (selected) pal.accent else C.Line, shape)
+            .clickable(onClickLabel = "Temayı seç", onClick = onClick)
+            .padding(bottom = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        MiniEclipse(
+            pal,
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+        )
+        Text(
+            pal.label, color = if (selected) pal.text else pal.muted, fontSize = 12.sp, maxLines = 1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center
+        )
+    }
+}
+
 private fun modelNote(m: String) = when (m) {
     "gemini-flash-lite-latest" -> "Varsayılan · en hızlı, kotası en geniş"
     "gemini-3.5-flash-lite" -> "Lite, sabit sürüm"
@@ -352,13 +397,12 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(C.Card)
-            .border(1.dp, C.Line, RoundedCornerShape(20.dp))
-            .padding(16.dp),
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, color = C.Violet, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(title, color = C.Text, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 18.sp)
         content()
     }
 }
@@ -373,22 +417,23 @@ private fun Toggle(title: String, desc: String, value: Boolean, onChange: (Boole
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = C.Text, fontSize = 15.sp)
-            Text(desc, color = C.Muted, fontSize = 12.sp)
+            Text(desc, color = C.Muted, fontSize = 13.sp)
         }
         Spacer(Modifier.width(10.dp))
         Switch(
             checked = value, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = C.VioletDeep, checkedThumbColor = C.Text)
+            colors = SwitchDefaults.colors(checkedTrackColor = C.AccentDeep, checkedThumbColor = C.Text)
         )
     }
 }
 
 @Composable
-private fun Link(text: String, onClick: () -> Unit) {
+private fun Link(text: String, color: Color = C.Glow, onClick: () -> Unit) {
     Text(
-        text, color = C.Ice, fontSize = 13.sp,
+        text, color = color, fontSize = 14.sp,
         modifier = Modifier
+            .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp)
+            .padding(vertical = 10.dp)
     )
 }

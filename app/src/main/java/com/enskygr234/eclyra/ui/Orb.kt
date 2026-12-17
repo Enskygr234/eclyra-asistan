@@ -1,7 +1,6 @@
 package com.enskygr234.eclyra.ui
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,10 +9,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.enskygr234.eclyra.Phase
@@ -21,104 +23,153 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.random.Random
 
-/** Asistanın durumuna göre nefes alan, dalgalanan ve dönen ışık küresi. */
+private const val TAU = (2 * PI).toFloat()
+
+/**
+ * Eclyra'nın yüzü: tutulma. Karanlık ay diski sabit durur, arkasındaki ışık tacı
+ * kullanıcının sesiyle (LISTENING) ve Eclyra'nın konuşmasıyla (SPEAKING) büyür.
+ * Düşünürken "elmas yüzük" ışığı diskin çevresinde döner.
+ */
 @Composable
 fun Orb(phase: Phase, level: Float, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "orb")
-    val breath by t.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(2600), RepeatMode.Reverse), label = "breath"
+    val t = rememberInfiniteTransition(label = "eclipse")
+    // Bütün harmonikler tam sayı olduğu için döngünün başı ve sonu birleşir
+    val drift by t.animateFloat(0f, TAU, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "drift")
+    val orbit by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "orbit")
+
+    val voice by animateFloatAsState(
+        if (phase == Phase.LISTENING) level.coerceIn(0f, 1f) else 0f, tween(110), label = "voice"
     )
-    val spin by t.animateFloat(
-        0f, 360f, infiniteRepeatable(tween(if (phase == Phase.THINKING) 1400 else 9000, easing = LinearEasing)), label = "spin"
-    )
-    val wave by t.animateFloat(
-        0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "wave"
-    )
-    val lvl by animateFloatAsState(if (phase == Phase.LISTENING) level else 0f, tween(120), label = "lvl")
-    val glow by animateFloatAsState(
+    val speaking by animateFloatAsState(if (phase == Phase.SPEAKING) 1f else 0f, tween(350), label = "speaking")
+    val warmth by animateFloatAsState(if (phase == Phase.LISTENING) 1f else 0f, tween(450), label = "warmth")
+    val energy by animateFloatAsState(
         when (phase) {
-            Phase.IDLE -> 0.55f
-            Phase.LISTENING -> 1f
-            Phase.THINKING -> 0.8f
-            Phase.SPEAKING -> 0.95f
-        }, tween(400), label = "glow"
+            Phase.IDLE -> 0.35f
+            Phase.THINKING -> 0.25f
+            Phase.LISTENING -> 0.55f
+            Phase.SPEAKING -> 0.5f
+        }, tween(500), label = "energy"
     )
+    val path = remember { Path() }
 
     Canvas(modifier) {
-        val r0 = min(size.width, size.height) / 2f
-        val c = center
-        val base = r0 * (0.52f + 0.04f * breath + 0.14f * lvl)
+        val half = min(size.width, size.height) / 2f
+        val r = half * 0.5f
+        // konuşma ritmi: hızlı iki dalganın çarpımı heceleri andırır
+        val syllable = speaking * (0.5f + 0.5f * sin(drift * 46)) * (0.6f + 0.4f * sin(drift * 17))
+        val push = (energy + voice * 0.75f + syllable * 0.4f).coerceIn(0f, 1.2f)
+        val inner = lerpColor(C.Accent, C.Warm, warmth)
+        val outer = lerpColor(C.AccentDeep, C.Accent, warmth * 0.6f)
 
-        // dış hale
+        // gökyüzüne yayılan hale
         drawCircle(
             Brush.radialGradient(
-                listOf(C.VioletDeep.copy(alpha = 0.45f * glow), Color.Transparent),
-                center = c, radius = r0
-            ), radius = r0, center = c
+                0.35f to outer.copy(alpha = 0.30f + 0.25f * push.coerceAtMost(1f)),
+                1f to Color.Transparent,
+                center = center, radius = half
+            ), radius = half
         )
 
-        // dinlerken ses halkaları
-        if (phase == Phase.LISTENING || phase == Phase.SPEAKING) {
-            for (k in 0..2) {
-                val ph = ((wave / (2 * PI).toFloat()) + k / 3f) % 1f
-                val rr = base * (1.05f + ph * (0.55f + lvl * 0.4f))
-                drawCircle(
-                    C.Ice.copy(alpha = (1f - ph) * 0.35f), radius = rr, center = c,
-                    style = Stroke(width = 2.5f)
-                )
-            }
-        }
+        // ışık tacı: farklı hızlarda dalgalanan üç katman
+        corona(path, r, push, drift, 0f, 0.75f, outer.copy(alpha = 0.40f), half)
+        corona(path, r, push, -drift, 2.1f, 0.52f, inner.copy(alpha = 0.38f), half)
+        corona(path, r, push, drift, 4.4f, 0.28f, lerpColor(inner, Color.White, 0.5f).copy(alpha = 0.55f), half)
 
-        // ana küre
-        rotate(spin, c) {
+        // ay diski
+        drawCircle(
+            Brush.radialGradient(
+                0f to lerpColor(C.Night, C.Night2, 0.75f), 1f to C.Night,
+                center = Offset(center.x - r * 0.35f, center.y + r * 0.35f), radius = r * 1.5f
+            ), radius = r
+        )
+
+        // ince parlak kenar + elmas yüzük
+        val angle = if (phase == Phase.THINKING) orbit - 50f else -50f
+        rotate(angle) {
             drawCircle(
                 Brush.sweepGradient(
-                    listOf(C.VioletDeep, C.Ice, C.Rose, C.Violet, C.VioletDeep), center = c
-                ), radius = base, center = c
+                    0f to Color.White, 0.12f to inner, 0.5f to inner.copy(alpha = 0.25f),
+                    0.88f to inner, 1f to Color.White, center = center
+                ), radius = r, style = Stroke(width = r * 0.035f)
+            )
+            val bead = Offset(center.x + r, center.y)
+            val b = r * (0.30f + 0.12f * push)
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color.White, 0.22f to Color.White.copy(alpha = 0.85f),
+                    0.45f to inner.copy(alpha = 0.35f), 1f to Color.Transparent,
+                    center = bead, radius = b
+                ), radius = b, center = bead
             )
         }
-        // iç parlaklık
+    }
+}
+
+/** Diskin çevresinde kapalı, dalgalı bir ışık eğrisi çizer. */
+private fun DrawScope.corona(
+    path: Path, r: Float, push: Float, t: Float, seed: Float, reach: Float, color: Color, half: Float,
+) {
+    val steps = 90
+    path.reset()
+    for (k in 0 until steps) {
+        val a = TAU * k / steps
+        val n = 0.5f + 0.5f * (
+            0.5f * sin(3 * a + 2 * t + seed) + 0.3f * sin(5 * a - 3 * t + seed * 2) + 0.2f * sin(9 * a + 5 * t - seed)
+        )
+        val rr = min(r * (1.02f + reach * (0.18f + push * n)), half * 0.98f)
+        val x = center.x + rr * cos(a)
+        val y = center.y + rr * sin(a)
+        if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    val end = r * (1.06f + reach * (0.16f + push * 0.72f)) // dalga tepelerinden önce söner, kenar belli olmaz
+    drawPath(
+        path,
+        Brush.radialGradient(
+            (r / end * 0.96f).coerceIn(0f, 0.99f) to color, 1f to color.copy(alpha = 0f),
+            center = center, radius = end
+        )
+    )
+}
+
+private fun lerpColor(a: Color, b: Color, f: Float) = androidx.compose.ui.graphics.lerp(a, b, f.coerceIn(0f, 1f))
+
+private class Star(val x: Float, val y: Float, val r: Float, val a: Float)
+
+/** Ana ekranın arkasındaki sabit yıldızlar. Yukarıda sık, aşağıda seyrek. */
+@Composable
+fun Stars(modifier: Modifier = Modifier) {
+    val stars = remember {
+        val rnd = Random(11)
+        List(64) {
+            val y = rnd.nextFloat() * rnd.nextFloat()
+            Star(rnd.nextFloat(), y, 0.5f + rnd.nextFloat() * 0.9f, (0.15f + rnd.nextFloat() * 0.5f) * (1f - y * 0.8f))
+        }
+    }
+    Canvas(modifier) {
+        stars.forEach {
+            drawCircle(C.Text.copy(alpha = it.a), radius = it.r * density, center = Offset(it.x * size.width, it.y * size.height))
+        }
+    }
+}
+
+/** Tema seçicideki küçük, hareketsiz tutulma. */
+@Composable
+fun MiniEclipse(p: Palette, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val half = min(size.width, size.height) / 2f
+        val r = half * 0.52f
         drawCircle(
             Brush.radialGradient(
-                listOf(Color.White.copy(alpha = 0.55f), C.Violet.copy(alpha = 0.15f), Color.Transparent),
-                center = Offset(c.x - base * 0.25f, c.y - base * 0.3f), radius = base * 1.1f
-            ), radius = base, center = c
+                0.45f to p.accent.copy(alpha = 0.85f), 0.7f to p.accentDeep.copy(alpha = 0.4f), 1f to Color.Transparent,
+                center = center, radius = half
+            ), radius = half
         )
-        // koyu çekirdek (hilal etkisi)
-        drawCircle(
-            Brush.radialGradient(
-                listOf(C.Night.copy(alpha = 0.85f), C.Night.copy(alpha = 0f)),
-                center = Offset(c.x + base * 0.28f, c.y - base * 0.08f), radius = base * 0.85f
-            ), radius = base, center = c
-        )
-
-        // konuşurken dalga çizgisi
-        if (phase == Phase.SPEAKING) {
-            val n = 28
-            val w = base * 1.2f
-            for (k in 0 until n) {
-                val x = c.x - w / 2 + w * k / (n - 1)
-                val amp = base * 0.18f * (0.4f + 0.6f * sin(wave * 2 + k * 0.6f).let { it * it })
-                val env = sin(PI.toFloat() * k / (n - 1))
-                drawLine(
-                    Color.White.copy(alpha = 0.8f),
-                    Offset(x, c.y - amp * env), Offset(x, c.y + amp * env),
-                    strokeWidth = 4f
-                )
-            }
-        }
-
-        // düşünürken dönen noktalar
-        if (phase == Phase.THINKING) {
-            for (k in 0 until 3) {
-                val a = Math.toRadians((spin + k * 120).toDouble())
-                val rr = base * 1.25f
-                drawCircle(
-                    C.Ice, radius = 6f,
-                    center = Offset(c.x + (rr * cos(a)).toFloat(), c.y + (rr * sin(a)).toFloat())
-                )
-            }
-        }
+        drawCircle(p.night, radius = r)
+        drawCircle(p.accent, radius = r, style = Stroke(width = r * 0.06f))
+        val bead = Offset(center.x + r * cos(-0.87f), center.y + r * sin(-0.87f))
+        drawCircle(Color.White, radius = r * 0.14f, center = bead)
     }
 }

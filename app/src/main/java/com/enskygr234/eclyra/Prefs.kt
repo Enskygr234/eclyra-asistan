@@ -26,6 +26,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("user_name", "") ?: ""
         set(v) { sp.edit().putString("user_name", v.trim()).apply() }
 
+    /** Görünüm teması (ui/Theme.kt içindeki PALETTES kimliği). */
+    var theme: String
+        get() = sp.getString("theme", "tutulma") ?: "tutulma"
+        set(v) { sp.edit().putString("theme", v).apply() }
+
     var wakeWord: Boolean
         get() = sp.getBoolean("wake_word", false)
         set(v) { sp.edit().putBoolean("wake_word", v).apply() }

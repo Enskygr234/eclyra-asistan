@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
@@ -15,8 +16,10 @@ import android.speech.RecognizerIntent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -26,9 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
+import com.enskygr234.eclyra.ui.C
 import com.enskygr234.eclyra.ui.ChatScreen
 import com.enskygr234.eclyra.ui.EclyraTheme
 import com.enskygr234.eclyra.ui.HistoryScreen
+import com.enskygr234.eclyra.ui.ListsScreen
 import com.enskygr234.eclyra.ui.SettingsScreen
 import java.io.File
 
@@ -101,12 +106,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // gökyüzü durum çubuğunun arkasına kadar uzansın
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        C.use(vm.prefs.theme)
         vm.onDialogNeeded = { openSpeechDialog() }
         setContent {
             EclyraTheme {
                 BackHandler(enabled = screen != "chat") { screen = "chat" }
                 if (screen == "history") {
                     HistoryScreen(vm = vm, onBack = { screen = "chat" })
+                } else if (screen == "lists") {
+                    ListsScreen(prefs = vm.prefs, onBack = { screen = "chat" })
                 } else if (screen == "settings") {
                     SettingsScreen(
                         vm = vm,
@@ -121,6 +131,7 @@ class MainActivity : ComponentActivity() {
                         vm = vm,
                         onSettings = { screen = "settings" },
                         onHistory = { screen = "history" },
+                        onLists = { screen = "lists" },
                         onMic = { mic() },
                         onCamera = { camera() },
                         onGallery = {

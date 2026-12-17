@@ -2,57 +2,45 @@ package com.enskygr234.eclyra.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,23 +48,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.enskygr234.eclyra.AssistantViewModel
@@ -85,17 +77,16 @@ import com.enskygr234.eclyra.Phase
 import com.enskygr234.eclyra.R
 import com.enskygr234.eclyra.Role
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 
 private val SUGGESTIONS = listOf(
     "Yarın 7'de alarm kur",
-    "Hava nasıl?",
     "Anneme konumumu at",
     "Feneri aç",
     "Akşam 8'de ilaç içmemi hatırlat",
     "Spotify'da lo-fi çal",
     "En yakın eczaneye yol tarifi",
     "Bugün dolar kaç?",
-    "Son mesajlarımı oku",
     "Alışveriş listeme süt ekle",
     "Bana bir fıkra anlat",
 )
@@ -105,32 +96,29 @@ fun ChatScreen(
     vm: AssistantViewModel,
     onSettings: () -> Unit,
     onHistory: () -> Unit,
+    onLists: () -> Unit,
     onMic: () -> Unit,
     onCamera: () -> Unit,
     onGallery: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
     var openMsg by remember { mutableStateOf<Long?>(null) }
+    var keyOk by remember { mutableStateOf(vm.hasKey()) }
     val haptic = LocalHapticFeedback.current
     val tapMic = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         onMic()
     }
-    val list = rememberLazyListState()
-    val empty = vm.messages.isEmpty()
-    val orbSize by animateDpAsState(if (empty) 230.dp else 96.dp, label = "orbSize")
-
-    val thinking = vm.phase == Phase.THINKING
-    LaunchedEffect(vm.messages.size, vm.partial, thinking) {
-        val n = vm.messages.size + (if (vm.partial.isNotEmpty()) 1 else 0) + (if (thinking) 1 else 0)
-        if (n > 0) list.animateScrollToItem(n - 1)
-    }
+    val empty = vm.messages.isEmpty() && vm.partial.isEmpty()
 
     Box(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(C.Night2, C.Night, C.Night)))
     ) {
+        AnimatedVisibility(empty, enter = fadeIn(tween(600)), exit = fadeOut()) {
+            Stars(Modifier.fillMaxSize())
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -138,204 +126,81 @@ fun ChatScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // üst çubuk
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 8.dp, top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(C.Violet, C.Ice)))
-                )
-                Spacer(Modifier.width(10.dp))
-                Text("Eclyra", color = C.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                if (!empty) {
-                    IconButton(onClick = { vm.newChat() }) {
-                        Icon(painterResource(R.drawable.ic_add), "Yeni sohbet", tint = C.Muted)
-                    }
-                }
-                IconButton(onClick = onHistory) {
-                    Icon(painterResource(R.drawable.ic_history), "Sohbetler", tint = C.Muted)
-                }
-                IconButton(onClick = onSettings) {
-                    Icon(painterResource(R.drawable.ic_settings), "Ayarlar", tint = C.Muted)
-                }
-            }
+            TopBar(vm, compact = !empty, onOrb = tapMic, onHistory = onHistory, onSettings = onSettings)
 
-            // küre + durum
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (empty) Spacer(Modifier.height(24.dp))
-                Orb(
-                    vm.phase, vm.level,
-                    Modifier
-                        .size(orbSize)
-                        .clip(CircleShape)
-                        .clickable { tapMic() }
-                )
-                Text(
-                    statusText(vm),
-                    color = C.Muted,
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-                vm.hint?.let {
-                    Text(it, color = C.Error, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                }
-            }
-
-            if (!vm.hasKey()) {
-                KeyCard(vm)
-            }
-
-            // mesajlar
             Box(Modifier.weight(1f)) {
                 if (empty) {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(top = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(greeting(vm.prefs.userName), color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Bugün sana nasıl yardım edebilirim? Şunları deneyebilirsin:", color = C.Muted, fontSize = 13.sp,
-                            textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
-                        Spacer(Modifier.height(12.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(SUGGESTIONS) { s ->
-                                Chip(s) { vm.sendText(s) }
-                            }
-                        }
-                    }
+                    Home(
+                        vm, keyOk,
+                        onKeySaved = { keyOk = true },
+                        onOrb = tapMic, onCamera = onCamera, onLists = onLists
+                    )
                 } else {
-                    LazyColumn(
-                        state = list,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val lastId = vm.messages.lastOrNull()?.id
-                        items(vm.messages, key = { it.id }) { m ->
-                            Box(Modifier.animateItem()) {
-                                Bubble(
-                                    m,
-                                    open = openMsg == m.id,
-                                    onTap = { openMsg = if (openMsg == m.id) null else m.id },
-                                    onSpeak = { openMsg = null; vm.speakMessage(m.text) },
-                                    retry = if (m.id == lastId && m.role == Role.ERROR && vm.canRetry) ({ vm.retry() }) else null
-                                )
-                            }
-                        }
-                        if (vm.partial.isNotEmpty()) {
-                            item(key = "partial") {
-                                Bubble(Msg(-1, Role.USER, vm.partial + " …"), ghost = true)
-                            }
-                        }
-                        if (thinking) {
-                            item(key = "typing") {
-                                Box(Modifier.animateItem()) { TypingDots() }
-                            }
-                        }
-                    }
+                    Conversation(vm, openMsg) { openMsg = it }
                 }
             }
 
-            // bekleyen görsel
-            vm.pendingImage?.let { bmp ->
-                Row(
-                    Modifier.padding(start = 16.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Image(
-                        bmp.asImageBitmap(), null,
-                        Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Text(
-                        "Görsel eklendi. Sorunu yaz ya da söyle.",
-                        color = C.Muted, fontSize = 13.sp,
-                        modifier = Modifier
-                            .padding(horizontal = 10.dp)
-                            .weight(1f)
-                    )
-                    IconButton(onClick = { vm.pendingImage = null }) {
-                        Icon(painterResource(R.drawable.ic_close), "Kaldır", tint = C.Muted)
-                    }
-                }
-            }
+            if (!empty && !keyOk) KeyCard(vm) { keyOk = true }
+            if (!empty) vm.hint?.let { Hint(it) }
 
-            // giriş çubuğu
-            Row(
+            PendingImage(vm)
+            InputBar(
+                vm, input,
+                onInput = { input = it },
+                onSend = { vm.sendText(input); input = "" },
+                onMic = tapMic, onCamera = onCamera, onGallery = onGallery
+            )
+        }
+    }
+}
+
+// ---------- üst çubuk ----------
+
+@Composable
+private fun TopBar(
+    vm: AssistantViewModel,
+    compact: Boolean,
+    onOrb: () -> Unit,
+    onHistory: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(start = if (compact) 6.dp else 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (compact) {
+            // sohbet sürerken küre küçülüp buraya gelir, mesajlara yer açılır
+            Orb(
+                vm.phase, vm.level,
                 Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onCamera) {
-                    Icon(painterResource(R.drawable.ic_camera), "Fotoğraf çek", tint = C.Violet)
-                }
-                IconButton(onClick = onGallery) {
-                    Icon(painterResource(R.drawable.ic_image), "Galeriden seç", tint = C.Violet)
-                }
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text("Bir şey yaz…", color = C.Muted) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp, max = 140.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = C.Violet,
-                        unfocusedBorderColor = C.Line,
-                        focusedContainerColor = C.Card,
-                        unfocusedContainerColor = C.Card,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = {
-                        vm.sendText(input); input = ""
-                    })
+                    .size(60.dp)
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = "Konuş", onClick = onOrb)
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Eclyra", color = C.Text, fontSize = 20.sp, fontFamily = Display, fontWeight = FontWeight.Medium)
+            if (compact && vm.phase != Phase.IDLE) {
+                Text(
+                    statusText(vm), color = if (vm.phase == Phase.LISTENING) C.Warm else C.Muted,
+                    fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.width(8.dp))
-                val typing = input.isNotBlank() || vm.pendingImage != null
-                val busy = vm.phase != Phase.IDLE
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (vm.phase == Phase.LISTENING) Brush.linearGradient(listOf(C.Rose, C.VioletDeep))
-                            else Brush.linearGradient(listOf(C.Violet, C.VioletDeep))
-                        )
-                        .clickable {
-                            if (typing && !busy) {
-                                vm.sendText(input); input = ""
-                            } else tapMic()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val icon = when {
-                        typing && !busy -> R.drawable.ic_send
-                        busy -> R.drawable.ic_stop
-                        else -> R.drawable.ic_mic
-                    }
-                    Icon(painterResource(icon), "Konuş", tint = Color.White)
-                }
             }
+        }
+        if (compact) {
+            IconButton(onClick = { vm.newChat() }) {
+                Icon(painterResource(R.drawable.ic_add), "Yeni sohbet", tint = C.Muted)
+            }
+        }
+        IconButton(onClick = onHistory) {
+            Icon(painterResource(R.drawable.ic_history), "Sohbetler", tint = C.Muted)
+        }
+        IconButton(onClick = onSettings) {
+            Icon(painterResource(R.drawable.ic_settings), "Ayarlar", tint = C.Muted)
         }
     }
 }
@@ -343,64 +208,198 @@ fun ChatScreen(
 private fun statusText(vm: AssistantViewModel): String = when (vm.phase) {
     Phase.LISTENING -> "Dinliyorum…"
     Phase.THINKING -> "Düşünüyorum…"
-    Phase.SPEAKING -> if (vm.voicePreparing) "Sesim hazırlanıyor…" else "Konuşuyorum · durdurmak için dokun"
-    Phase.IDLE -> if (vm.wakeOn) "Küreye dokun ya da \"Hey Eclyra\" de" else "Konuşmak için küreye dokun"
+    Phase.SPEAKING -> if (vm.voicePreparing) "Sesim hazırlanıyor…" else "Susturmak için dokun"
+    Phase.IDLE -> if (vm.wakeOn) "Aya dokun ya da \"Hey Eclyra\" de" else "Konuşmak için aya dokun"
+}
+
+// ---------- ana ekran ----------
+
+@Composable
+private fun Home(
+    vm: AssistantViewModel,
+    keyOk: Boolean,
+    onKeySaved: () -> Unit,
+    onOrb: () -> Unit,
+    onCamera: () -> Unit,
+    onLists: () -> Unit,
+) {
+    val listCount = remember { vm.prefs.lists.values.sumOf { it.size } }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Orb(
+            vm.phase, vm.level,
+            Modifier
+                .size(270.dp)
+                .clip(CircleShape)
+                .clickable(onClickLabel = "Konuş", onClick = onOrb)
+        )
+        Text(
+            greeting(vm.prefs.userName),
+            color = C.Text, fontSize = 28.sp, lineHeight = 34.sp,
+            fontFamily = Display, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            statusText(vm),
+            color = if (vm.phase == Phase.LISTENING) C.Warm else C.Muted,
+            fontSize = 15.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
+        vm.hint?.let { Hint(it) }
+        Spacer(Modifier.height(24.dp))
+
+        if (!keyOk) {
+            KeyCard(vm, onKeySaved)
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Shortcut(R.drawable.ic_camera, "Soru çöz", "Fotoğrafını çek", Modifier.weight(1f), onCamera)
+                    Shortcut(
+                        R.drawable.ic_list, "Listelerim",
+                        if (listCount == 0) "Henüz boş" else "$listCount madde",
+                        Modifier.weight(1f), onLists
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Shortcut(R.drawable.ic_notif, "Mesajlarım", "Sana okuyayım", Modifier.weight(1f)) {
+                        vm.sendText("Son mesajlarımı oku")
+                    }
+                    Shortcut(R.drawable.ic_cloud, "Hava", "Bugün nasıl?", Modifier.weight(1f)) {
+                        vm.sendText("Bugün hava nasıl?")
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(SUGGESTIONS) { s -> Chip(s) { vm.sendText(s) } }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun Shortcut(icon: Int, title: String, desc: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(C.Card)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(painterResource(icon), null, tint = C.Accent, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(title, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(desc, color = C.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 @Composable
 private fun Chip(text: String, onClick: () -> Unit) {
     Text(
         text,
-        color = C.Text,
+        color = C.Muted,
         fontSize = 14.sp,
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(C.Card)
-            .border(1.dp, C.Line, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .border(1.dp, C.Line, RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    )
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text, color = C.Error, fontSize = 14.sp, textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 6.dp)
     )
 }
 
 private fun greeting(name: String): String {
-    val h = LocalTime.now().hour
-    val g = when (h) {
+    val g = when (LocalTime.now().hour) {
         in 5..10 -> "Günaydın"
         in 11..16 -> "İyi günler"
         in 17..21 -> "İyi akşamlar"
         else -> "İyi geceler"
     }
-    return if (name.isBlank()) "$g!" else "$g, ${name.trim()}!"
+    return if (name.isBlank()) g else "$g, ${name.trim()}"
 }
 
-/** Eclyra düşünürken görünen üç zıplayan nokta. */
+// ---------- sohbet ----------
+
+@Composable
+private fun Conversation(vm: AssistantViewModel, openMsg: Long?, onOpen: (Long?) -> Unit) {
+    val list = rememberLazyListState()
+    val thinking = vm.phase == Phase.THINKING
+    LaunchedEffect(vm.messages.size, vm.partial, thinking) {
+        val n = vm.messages.size + (if (vm.partial.isNotEmpty()) 1 else 0) + (if (thinking) 1 else 0)
+        if (n > 0) list.animateScrollToItem(n - 1)
+    }
+    LazyColumn(
+        state = list,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        val last = vm.messages.lastOrNull()
+        items(vm.messages, key = { it.id }) { m ->
+            Box(Modifier.animateItem()) {
+                Bubble(
+                    m,
+                    // son cevabın işlemleri hep görünür, eskilerinki dokununca açılır
+                    open = openMsg == m.id || (m.id == last?.id && vm.phase == Phase.IDLE),
+                    onTap = { onOpen(if (openMsg == m.id) null else m.id) },
+                    onSpeak = { onOpen(null); vm.speakMessage(m.text) },
+                    retry = if (m.id == last?.id && m.role == Role.ERROR && vm.canRetry) ({ vm.retry() }) else null
+                )
+            }
+        }
+        if (vm.partial.isNotEmpty()) {
+            item(key = "partial") { Bubble(Msg(-1, Role.USER, vm.partial + " …"), ghost = true) }
+        }
+        if (thinking) {
+            item(key = "typing") { Box(Modifier.animateItem()) { TypingDots() } }
+        }
+    }
+}
+
+/** Eclyra düşünürken sırayla parlayan üç nokta. */
 @Composable
 private fun TypingDots() {
     val t = rememberInfiniteTransition(label = "typing")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp))
-                .background(C.Card)
-                .border(1.dp, C.Line, RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(3) { k ->
-                val a by t.animateFloat(
-                    initialValue = 0.25f, targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(500, delayMillis = k * 160), RepeatMode.Reverse),
-                    label = "dot$k"
-                )
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .alpha(a)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(C.Violet, C.Ice)))
-                )
-            }
+    Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(3) { k ->
+            val a by t.animateFloat(
+                initialValue = 0.25f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(500, delayMillis = k * 160), RepeatMode.Reverse),
+                label = "dot$k"
+            )
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .alpha(a)
+                    .clip(CircleShape)
+                    .background(C.Accent)
+            )
         }
     }
 }
@@ -415,27 +414,28 @@ private fun Bubble(
     retry: (() -> Unit)? = null,
 ) {
     when (m.role) {
-        Role.ACTION -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Text(
-                m.text, color = C.Ice, fontSize = 13.sp,
-                modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(C.Ice.copy(alpha = 0.08f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-        }
+        // yapılan iş: alarm kuruldu, liste güncellendi…
+        Role.ACTION -> Text(
+            m.text, color = C.Glow, fontSize = 14.sp, lineHeight = 20.sp,
+            modifier = Modifier
+                .widthIn(max = 340.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(C.Glow.copy(alpha = 0.09f))
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        )
 
-        Role.ERROR -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                m.text, color = C.Error, fontSize = 13.sp, textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(C.Error.copy(alpha = 0.08f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            )
+        Role.ERROR -> Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(C.Error.copy(alpha = 0.09f))
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Text(m.text, color = C.Error, fontSize = 14.sp, lineHeight = 20.sp)
             if (retry != null) {
-                TextButton(onClick = retry) { Text("↻  Tekrar dene", color = C.Violet, fontSize = 14.sp) }
+                TextButton(onClick = retry, contentPadding = PaddingValues(0.dp)) {
+                    Text("Tekrar dene", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -443,12 +443,9 @@ private fun Bubble(
             Column(
                 Modifier
                     .widthIn(max = 300.dp)
-                    .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
-                    .background(
-                        if (ghost) Brush.linearGradient(listOf(C.Card2, C.Card2))
-                        else Brush.linearGradient(listOf(C.VioletDeep, Color(0xFF5B21B6)))
-                    )
-                    .padding(12.dp),
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(if (ghost) C.Card2 else C.AccentDeep)
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
                 horizontalAlignment = Alignment.End
             ) {
                 m.image?.let {
@@ -462,45 +459,39 @@ private fun Bubble(
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                Text(m.text, color = if (ghost) C.Muted else Color.White, fontSize = 15.sp)
+                Text(m.text, color = if (ghost) C.Muted else Color.White, fontSize = 16.sp, lineHeight = 22.sp)
             }
         }
 
-        Role.ASSISTANT -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
-            val shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
+        // Eclyra'nın cevabı baloncuksuz: uzun ders çözümleri tam genişlikte okunur
+        Role.ASSISTANT -> Column(Modifier.fillMaxWidth()) {
             Text(
                 markdown(m.text),
-                color = C.Text, fontSize = 15.sp, lineHeight = 22.sp,
+                color = C.Text, fontSize = 16.sp, lineHeight = 25.sp,
                 modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .clip(shape)
-                    .background(C.Card)
-                    .border(1.dp, if (open) C.Violet else C.Line, shape)
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onTap)
-                    .padding(12.dp)
             )
             AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                MsgActions(m.text, onSpeak, onDone = onTap)
+                MsgActions(m.text, onSpeak)
             }
         }
     }
 }
 
 @Composable
-private fun MsgActions(text: String, onSpeak: () -> Unit, onDone: () -> Unit) {
+private fun MsgActions(text: String, onSpeak: () -> Unit) {
     val ctx = LocalContext.current
     val clip = LocalClipboardManager.current
-    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionPill("Sesli oku", onSpeak)
         ActionPill("Kopyala") {
             clip.setText(AnnotatedString(text))
-            android.widget.Toast.makeText(ctx, "Kopyalandı", android.widget.Toast.LENGTH_SHORT).show()
-            onDone()
+            Toast.makeText(ctx, "Kopyalandı", Toast.LENGTH_SHORT).show()
         }
-        ActionPill("Sesli oku", onSpeak)
         ActionPill("Paylaş") {
             val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
             ctx.startActivity(Intent.createChooser(i, "Paylaş"))
-            onDone()
         }
     }
 }
@@ -508,13 +499,142 @@ private fun MsgActions(text: String, onSpeak: () -> Unit, onDone: () -> Unit) {
 @Composable
 private fun ActionPill(label: String, onClick: () -> Unit) {
     Text(
-        label, color = C.Violet, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        label, color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(C.Violet.copy(alpha = 0.10f))
+            .clip(RoundedCornerShape(18.dp))
+            .background(C.Card)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     )
+}
+
+// ---------- giriş çubuğu ----------
+
+@Composable
+private fun PendingImage(vm: AssistantViewModel) {
+    val bmp = vm.pendingImage ?: return
+    Row(Modifier.padding(start = 18.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            bmp.asImageBitmap(), null,
+            Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(14.dp)),
+            contentScale = ContentScale.Crop
+        )
+        Text(
+            "Görsel eklendi. Sorunu yaz ya da söyle.",
+            color = C.Muted, fontSize = 14.sp,
+            modifier = Modifier
+                .padding(horizontal = 12.dp)
+                .weight(1f)
+        )
+        IconButton(onClick = { vm.pendingImage = null }) {
+            Icon(painterResource(R.drawable.ic_close), "Görseli kaldır", tint = C.Muted)
+        }
+    }
+}
+
+@Composable
+private fun InputBar(
+    vm: AssistantViewModel,
+    input: String,
+    onInput: (String) -> Unit,
+    onSend: () -> Unit,
+    onMic: () -> Unit,
+    onCamera: () -> Unit,
+    onGallery: () -> Unit,
+) {
+    val listening = vm.phase == Phase.LISTENING
+    val busy = vm.phase != Phase.IDLE
+    val sendable = (input.isNotBlank() || vm.pendingImage != null) && !busy
+    Row(
+        Modifier
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(32.dp))
+            .background(C.Card)
+            .border(1.dp, if (listening) C.Warm.copy(alpha = 0.6f) else C.Line, RoundedCornerShape(32.dp))
+            .padding(6.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        if (listening) {
+            VoiceWave(
+                vm,
+                Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .padding(horizontal = 18.dp)
+            )
+        } else {
+            IconButton(onClick = onCamera, modifier = Modifier.padding(vertical = 2.dp)) {
+                Icon(painterResource(R.drawable.ic_camera), "Fotoğraf çek", tint = C.Muted)
+            }
+            IconButton(onClick = onGallery, modifier = Modifier.padding(vertical = 2.dp)) {
+                Icon(painterResource(R.drawable.ic_image), "Galeriden seç", tint = C.Muted)
+            }
+            BasicTextField(
+                value = input,
+                onValueChange = onInput,
+                textStyle = TextStyle(color = C.Text, fontSize = 16.sp, lineHeight = 22.sp, fontFamily = Body),
+                cursorBrush = SolidColor(C.Accent),
+                maxLines = 5,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (sendable) onSend() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .align(Alignment.CenterVertically)
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                decorationBox = { field ->
+                    Box {
+                        if (input.isEmpty()) Text("Bir şey yaz", color = C.Muted, fontSize = 16.sp, lineHeight = 22.sp)
+                        field()
+                    }
+                }
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Box(
+            Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(if (listening) C.Warm else C.Accent)
+                .clickable { if (sendable) onSend() else onMic() },
+            contentAlignment = Alignment.Center
+        ) {
+            val (icon, label) = when {
+                sendable -> R.drawable.ic_send to "Gönder"
+                busy -> R.drawable.ic_stop to "Durdur"
+                else -> R.drawable.ic_mic to "Konuş"
+            }
+            Icon(painterResource(icon), label, tint = C.Night)
+        }
+    }
+}
+
+/** Dinlerken yazı alanının yerine geçen, sesinin şiddetini gösteren kayan dalga. */
+@Composable
+private fun VoiceWave(vm: AssistantViewModel, modifier: Modifier) {
+    val bars = 34
+    val samples = remember { mutableStateListOf<Float>().apply { repeat(bars) { add(0f) } } }
+    LaunchedEffect(Unit) {
+        while (true) {
+            samples.removeAt(0)
+            samples.add(vm.level)
+            delay(60)
+        }
+    }
+    Canvas(modifier) {
+        val gap = size.width / bars
+        samples.forEachIndexed { k, v ->
+            val h = size.height * (0.07f + 0.7f * v.coerceIn(0f, 1f))
+            val x = gap * (k + 0.5f)
+            drawLine(
+                C.Warm.copy(alpha = 0.3f + 0.7f * k / bars),
+                Offset(x, center.y - h / 2), Offset(x, center.y + h / 2),
+                strokeWidth = gap * 0.42f, cap = StrokeCap.Round
+            )
+        }
+    }
 }
 
 /** **kalın**, `kod` ve # başlıkları basitçe biçimlendirir. */
@@ -546,7 +666,7 @@ private fun markdown(src: String): AnnotatedString = buildAnnotatedString {
                 line[k] == '`' -> {
                     val end = line.indexOf('`', k + 1)
                     if (end > 0) {
-                        pushStyle(SpanStyle(color = C.Ice, background = C.Night))
+                        pushStyle(SpanStyle(color = C.Glow, background = C.Card2))
                         append(line.substring(k + 1, end)); pop(); k = end + 1
                     } else {
                         append('`'); k++
@@ -557,52 +677,48 @@ private fun markdown(src: String): AnnotatedString = buildAnnotatedString {
                 }
             }
         }
-        if (heading) addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = C.Violet, fontSize = 16.sp), start, length)
+        if (heading) addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = C.Accent, fontSize = 16.sp), start, length)
     }
 }
 
 @Composable
-private fun KeyCard(vm: AssistantViewModel) {
+private fun KeyCard(vm: AssistantViewModel, onSaved: () -> Unit) {
     val ctx = LocalContext.current
     var key by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
-    AnimatedVisibility(!saved, enter = fadeIn(), exit = fadeOut()) {
-        Column(
-            Modifier
-                .padding(16.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(C.Card)
-                .border(1.dp, C.Line, RoundedCornerShape(20.dp))
-                .padding(16.dp)
-        ) {
-            Text("Başlamak için bir adım", color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Eclyra, Gemini ile düşünür. Google AI Studio'dan ücretsiz bir API anahtarı alıp buraya yapıştır.",
-                color = C.Muted, fontSize = 13.sp
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = key, onValueChange = { key = it.trim() },
-                singleLine = true,
-                placeholder = { Text("AIza…") },
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = {
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
-                }) { Text("Anahtar al →", color = C.Ice) }
-                Spacer(Modifier.weight(1f))
-                Button(
-                    onClick = { vm.prefs.apiKey = key; saved = true },
-                    enabled = key.length > 20,
-                    colors = ButtonDefaults.buttonColors(containerColor = C.Violet)
-                ) { Text("Kaydet") }
-            }
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(C.Card)
+            .padding(18.dp)
+    ) {
+        Text("Başlamak için bir adım", color = C.Text, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Eclyra, Gemini ile düşünür. Google AI Studio'dan ücretsiz bir API anahtarı alıp buraya yapıştır.",
+            color = C.Muted, fontSize = 14.sp, lineHeight = 20.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = key, onValueChange = { key = it.trim() },
+            singleLine = true,
+            placeholder = { Text("AIza…", color = C.Muted) },
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
+            }) { Text("Anahtar al", color = C.Glow) }
+            Spacer(Modifier.weight(1f))
+            Button(
+                onClick = { vm.prefs.apiKey = key; onSaved() },
+                enabled = key.length > 20,
+                colors = ButtonDefaults.buttonColors(containerColor = C.Accent, contentColor = C.Night)
+            ) { Text("Kaydet") }
         }
     }
 }
