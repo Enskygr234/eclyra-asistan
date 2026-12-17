@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -100,9 +101,14 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Section("Görünüm") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     PALETTES.forEach { pal ->
-                        ThemeTile(pal, selected = C.palette.id == pal.id, modifier = Modifier.weight(1f)) {
+                        ThemeTile(pal, selected = C.palette.id == pal.id, modifier = Modifier.width(88.dp)) {
                             p.theme = pal.id
                             C.use(pal.id)
                         }
@@ -252,6 +258,22 @@ fun SettingsScreen(
                     p.naturalVoice
                 ) { p.naturalVoice = it; bump() }
                 if (p.naturalVoice) {
+                    Text("Konuşma tarzı", color = C.Muted, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        NaturalVoice.STYLES.forEach { st ->
+                            val on = p.voiceStyle == st.id
+                            Text(
+                                st.label, color = if (on) C.Night else C.Text, fontSize = 14.sp, maxLines = 1,
+                                fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (on) C.Accent else C.Card2)
+                                    .clickable { p.voiceStyle = st.id; bump() }
+                                    .padding(vertical = 12.dp)
+                            )
+                        }
+                    }
                     Text("Ses seçimi", color = C.Muted, fontSize = 13.sp)
                     NaturalVoice.VOICES.forEach { (v, desc) ->
                         Row(
@@ -265,7 +287,7 @@ fun SettingsScreen(
                                 onClick = { p.voiceName = v; bump() },
                                 colors = RadioButtonDefaults.colors(selectedColor = C.Accent)
                             )
-                            Text(v, color = C.Text, fontSize = 14.sp, modifier = Modifier.width(80.dp))
+                            Text(v, color = C.Text, fontSize = 14.sp, modifier = Modifier.width(120.dp))
                             Text(desc, color = C.Muted, fontSize = 13.sp)
                         }
                     }

@@ -60,8 +60,13 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("natural_voice", true)
         set(v) { sp.edit().putBoolean("natural_voice", v).apply() }
 
+    /** Konuşma tarzı (NaturalVoice.STYLES kimliği). */
+    var voiceStyle: String
+        get() = sp.getString("voice_style", "samimi") ?: "samimi"
+        set(v) { sp.edit().putString("voice_style", v).apply() }
+
     var voiceName: String
-        get() = sp.getString("voice_name", "Kore") ?: "Kore"
+        get() = sp.getString("voice_name", "Sulafat") ?: "Sulafat"
         set(v) { sp.edit().putString("voice_name", v).apply() }
 
     var announceMessages: Boolean

@@ -49,6 +49,9 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
     /** Doğal ses internetten hazırlanırken true (henüz ses çıkmıyor). */
     var voicePreparing by mutableStateOf(false)
         private set
+    /** Telefonun kendi sesi konuşuyor: gerçek ses şiddeti bilinmediği için hareket taklit edilir. */
+    var phoneVoice by mutableStateOf(true)
+        private set
     /** Son hata, tekrar denenebilecek bir isteğe aitse true. */
     var canRetry by mutableStateOf(false)
         private set
@@ -75,8 +78,11 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
             Phase.LISTENING -> voice.stopListening()
             Phase.SPEAKING -> {
                 voice.stopSpeaking()
+                voicePreparing = false
+                level = 0f
                 phase = Phase.IDLE
-                listen()
+                // sesli sohbette araya girilir; yazılı sohbette dokunmak sadece susturur
+                if (voiceTurn) listen()
             }
             Phase.THINKING -> stopAll()
             Phase.IDLE -> listen()
@@ -373,8 +379,13 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
         if (phase != Phase.THINKING) phase = Phase.SPEAKING
     }
 
+    override fun onVoiceLevel(level: Float) {
+        if (phase == Phase.SPEAKING) this.level = this.level * 0.35f + level * 0.65f
+    }
+
     override fun onSpeakDone() {
         voicePreparing = false
+        level = 0f
         if (phase == Phase.SPEAKING) {
             phase = Phase.IDLE
             val last = messages.lastOrNull { it.role == Role.ASSISTANT }?.text?.trim().orEmpty()
@@ -478,8 +489,12 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
     private fun speak(text: String) {
         if (prefs.naturalVoice && prefs.apiKey.isNotBlank()) {
             voicePreparing = true
-            voice.speakNatural(text, prefs.speechRate, prefs.apiKey, prefs.voiceName)
-        } else voice.speak(text, prefs.speechRate)
+            voice.speakNatural(text, prefs.speechRate, prefs.apiKey, prefs.voiceName, prefs.voiceStyle)
+            phoneVoice = false
+        } else {
+            phoneVoice = true
+            voice.speak(text, prefs.speechRate)
+        }
     }
 
     /** Ayarlarda sesi denemek için. */
@@ -491,6 +506,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
     }
 
     override fun onNotice(msg: String) {
+        phoneVoice = true // doğal ses olmadı, telefonun sesi konuşacak
         hint = msg
     }
 
@@ -551,6 +567,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
             appendLine()
             appendLine("Kurallar:")
             appendLine("- Cevapların sesli okunacak. Günlük sorularda kısa ve doğal konuş: 1-3 cümle. Gereksiz giriş yapma.")
+            appendLine("- Yakın bir arkadaş gibi, konuşma diliyle cevap ver; resmî ve robotik kalıplar ('size nasıl yardımcı olabilirim', 'elbette') kullanma. Kısaltmaları açık yaz (dk değil dakika).")
             appendLine("- Sesli cevaplarda madde işareti, tablo, emoji ve markdown kullanma.")
             appendLine("- Ders sorusu ya da görseldeki soru gelirse adım adım, düzenli çöz; işlemleri açıkça yaz. İlk cümlede sonucu kısaca söyle (sesli okunacak), ayrıntılar ekranda kalır.")
             appendLine("- Telefonla ilgili bir istek gelince (alarm, arama, mesaj, konum, uygulama açma, fener, ses, müzik, hava durumu, yol tarifi, hatırlatma) uygun aracı hemen kullan; ne yaptığını tek cümleyle söyle.")

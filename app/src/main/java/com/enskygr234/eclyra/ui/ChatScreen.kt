@@ -3,6 +3,7 @@ package com.enskygr234.eclyra.ui
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -18,6 +19,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -55,6 +58,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -111,13 +115,26 @@ fun ChatScreen(
     }
     val empty = vm.messages.isEmpty() && vm.partial.isEmpty()
 
+    // Mikrofon açılınca tam ekran konuşma modu gelir, konuşma bitince kendiliğinden kapanır
+    var voiceMode by remember { mutableStateOf(vm.phase == Phase.LISTENING) }
+    LaunchedEffect(vm.phase) {
+        if (vm.phase == Phase.LISTENING) voiceMode = true
+        else if (vm.phase == Phase.IDLE && voiceMode) {
+            delay(1500)
+            voiceMode = false
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(C.Night2, C.Night, C.Night)))
     ) {
         AnimatedVisibility(empty, enter = fadeIn(tween(600)), exit = fadeOut()) {
-            Stars(Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize()) {
+                Aurora(Modifier.fillMaxSize())
+                Stars(Modifier.fillMaxSize())
+            }
         }
         Column(
             Modifier
@@ -151,6 +168,113 @@ fun ChatScreen(
                 onMic = tapMic, onCamera = onCamera, onGallery = onGallery
             )
         }
+
+        AnimatedVisibility(voiceMode, enter = fadeIn(tween(350)), exit = fadeOut(tween(350))) {
+            VoiceMode(vm, onMic = tapMic, onClose = {
+                voiceMode = false
+                vm.stopAll()
+            })
+        }
+    }
+}
+
+// ---------- tam ekran konuşma ----------
+
+@Composable
+private fun VoiceMode(vm: AssistantViewModel, onMic: () -> Unit, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val lastUser = vm.messages.indexOfLast { it.role == Role.USER }
+    val asked = if (vm.phase == Phase.LISTENING) "" else vm.messages.getOrNull(lastUser)?.text.orEmpty()
+    val answer = if (vm.phase == Phase.LISTENING) null
+    else vm.messages.drop(lastUser + 1).lastOrNull { it.role != Role.USER }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(C.Night)
+            .pointerInput(Unit) { detectTapGestures { } } // arkadaki ekrana dokunuş geçmesin
+    ) {
+        Aurora(Modifier.fillMaxSize(), warm = vm.phase == Phase.LISTENING)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Orb(
+                vm.phase, vm.level,
+                Modifier
+                    .weight(1.1f)
+                    .fillMaxWidth()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onMic),
+                synthetic = vm.phoneVoice
+            )
+            Text(
+                vm.hint ?: if (vm.phase == Phase.SPEAKING && !vm.voicePreparing) "Araya girmek için dokun" else statusText(vm),
+                color = if (vm.hint != null) C.Error else if (vm.phase == Phase.LISTENING) C.Warm else C.Muted,
+                fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 28.dp)
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 28.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (asked.isNotEmpty()) {
+                    Text(asked, color = C.Muted, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(12.dp))
+                }
+                val big = if (vm.phase == Phase.LISTENING) AnnotatedString(vm.partial) else markdown(answer?.text.orEmpty())
+                Text(
+                    big, color = C.Text, fontFamily = Display, fontWeight = FontWeight.Medium,
+                    // uzun çözümler küçülür ki ekrana sığsın
+                    fontSize = if (big.length > 160) 18.sp else 25.sp,
+                    lineHeight = if (big.length > 160) 27.sp else 34.sp,
+                    textAlign = if (big.length > 160) TextAlign.Start else TextAlign.Center
+                )
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RoundButton(R.drawable.ic_close, "Kapat", glass = true, onClick = onClose)
+                VoiceWave(
+                    vm,
+                    Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .padding(horizontal = 20.dp)
+                )
+                val canTalk = vm.phase == Phase.IDLE || vm.phase == Phase.SPEAKING
+                RoundButton(
+                    if (canTalk) R.drawable.ic_mic else R.drawable.ic_stop,
+                    if (canTalk) "Konuş" else "Durdur",
+                    glass = false, onClick = onMic
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(icon: Int, label: String, glass: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(64.dp)
+            .then(
+                if (glass) Modifier.glass(CircleShape)
+                else Modifier
+                    .clip(CircleShape)
+                    .background(C.Accent)
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(painterResource(icon), label, tint = if (glass) C.Text else C.Night)
     }
 }
 
@@ -178,7 +302,8 @@ private fun TopBar(
                 Modifier
                     .size(60.dp)
                     .clip(CircleShape)
-                    .clickable(onClickLabel = "Konuş", onClick = onOrb)
+                    .clickable(onClickLabel = "Konuş", onClick = onOrb),
+                synthetic = vm.phoneVoice
             )
             Spacer(Modifier.width(4.dp))
         }
@@ -295,10 +420,9 @@ private fun Home(
 private fun Shortcut(icon: Int, title: String, desc: String, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(C.Card)
+            .glass(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(painterResource(icon), null, tint = C.Accent, modifier = Modifier.size(24.dp))
@@ -551,9 +675,7 @@ private fun InputBar(
         Modifier
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(32.dp))
-            .background(C.Card)
-            .border(1.dp, if (listening) C.Warm.copy(alpha = 0.6f) else C.Line, RoundedCornerShape(32.dp))
+            .glass(RoundedCornerShape(32.dp))
             .padding(6.dp),
         verticalAlignment = Alignment.Bottom
     ) {
@@ -611,7 +733,7 @@ private fun InputBar(
     }
 }
 
-/** Dinlerken yazı alanının yerine geçen, sesinin şiddetini gösteren kayan dalga. */
+/** Senin ya da Eclyra'nın sesinin şiddetini gösteren kayan dalga. */
 @Composable
 private fun VoiceWave(vm: AssistantViewModel, modifier: Modifier) {
     val bars = 34
@@ -623,13 +745,14 @@ private fun VoiceWave(vm: AssistantViewModel, modifier: Modifier) {
             delay(60)
         }
     }
+    val color = if (vm.phase == Phase.LISTENING) C.Warm else C.Accent
     Canvas(modifier) {
         val gap = size.width / bars
         samples.forEachIndexed { k, v ->
             val h = size.height * (0.07f + 0.7f * v.coerceIn(0f, 1f))
             val x = gap * (k + 0.5f)
             drawLine(
-                C.Warm.copy(alpha = 0.3f + 0.7f * k / bars),
+                color.copy(alpha = 0.25f + 0.75f * k / bars),
                 Offset(x, center.y - h / 2), Offset(x, center.y + h / 2),
                 strokeWidth = gap * 0.42f, cap = StrokeCap.Round
             )

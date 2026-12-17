@@ -33,16 +33,16 @@ private const val TAU = (2 * PI).toFloat()
  * Düşünürken "elmas yüzük" ışığı diskin çevresinde döner.
  */
 @Composable
-fun Orb(phase: Phase, level: Float, modifier: Modifier = Modifier) {
+fun Orb(phase: Phase, level: Float, modifier: Modifier = Modifier, synthetic: Boolean = false) {
     val t = rememberInfiniteTransition(label = "eclipse")
     // Bütün harmonikler tam sayı olduğu için döngünün başı ve sonu birleşir
     val drift by t.animateFloat(0f, TAU, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "drift")
     val orbit by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "orbit")
 
     val voice by animateFloatAsState(
-        if (phase == Phase.LISTENING) level.coerceIn(0f, 1f) else 0f, tween(110), label = "voice"
+        if (phase == Phase.LISTENING || phase == Phase.SPEAKING) level.coerceIn(0f, 1f) else 0f, tween(110), label = "voice"
     )
-    val speaking by animateFloatAsState(if (phase == Phase.SPEAKING) 1f else 0f, tween(350), label = "speaking")
+    val speaking by animateFloatAsState(if (phase == Phase.SPEAKING && synthetic) 1f else 0f, tween(350), label = "speaking")
     val warmth by animateFloatAsState(if (phase == Phase.LISTENING) 1f else 0f, tween(450), label = "warmth")
     val energy by animateFloatAsState(
         when (phase) {
@@ -135,6 +135,29 @@ private fun DrawScope.corona(
 }
 
 private fun lerpColor(a: Color, b: Color, f: Float) = androidx.compose.ui.graphics.lerp(a, b, f.coerceIn(0f, 1f))
+
+/** Arka planda çok yavaş gezinen kutup ışıkları. Dinlerken sıcak renge döner. */
+@Composable
+fun Aurora(modifier: Modifier = Modifier, warm: Boolean = false) {
+    val t = rememberInfiniteTransition(label = "aurora")
+    val a by t.animateFloat(0f, TAU, infiniteRepeatable(tween(26000, easing = LinearEasing)), label = "a")
+    val w by animateFloatAsState(if (warm) 1f else 0f, tween(900), label = "w")
+    Canvas(modifier) {
+        fun light(x: Float, y: Float, r: Float, c: Color, alpha: Float) {
+            val at = Offset(size.width * x, size.height * y)
+            val rr = size.width * r
+            drawCircle(
+                Brush.radialGradient(
+                    0f to c.copy(alpha = alpha), 0.5f to c.copy(alpha = alpha * 0.35f), 1f to c.copy(alpha = 0f),
+                    center = at, radius = rr
+                ), radius = rr, center = at
+            )
+        }
+        light(0.15f + 0.12f * sin(a), 0.92f + 0.04f * cos(a), 0.95f, lerpColor(C.AccentDeep, C.Warm, w * 0.7f), 0.42f)
+        light(0.95f + 0.10f * cos(a), 0.74f + 0.06f * sin(2 * a), 0.75f, lerpColor(C.Accent, C.Warm, w), 0.16f)
+        light(0.55f + 0.15f * sin(a + 2f), 1.05f, 0.70f, C.Glow, 0.12f)
+    }
+}
 
 private class Star(val x: Float, val y: Float, val r: Float, val a: Float)
 

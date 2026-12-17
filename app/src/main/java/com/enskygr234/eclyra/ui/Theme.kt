@@ -1,5 +1,7 @@
 package com.enskygr234.eclyra.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -7,11 +9,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.enskygr234.eclyra.R
 
 /** Bir temanın bütün renkleri. Night = gökyüzü, Accent = ışık tacı, Glow = onay/bağlantı, Warm = dinleme. */
@@ -49,6 +56,12 @@ val PALETTES = listOf(
         Color(0xFF040B14), Color(0xFF0B2238), Color(0xFF0D1A29), Color(0xFF16293E), Color(0xFF24415B),
         Color(0xFF7FCBFF), Color(0xFF1667B8), Color(0xFFA6F0E4), Color(0xFFFFC48A),
         Color(0xFFE7F3FC), Color(0xFF96B2C9)
+    ),
+    Palette(
+        "neon", "Neon",
+        Color(0xFF06080A), Color(0xFF0D1A17), Color(0xFF12171A), Color(0xFF1C2428), Color(0xFF2B363B),
+        Color(0xFFC8FF4D), Color(0xFF3B6611), Color(0xFF7DF3D0), Color(0xFFFF8FB8),
+        Color(0xFFF1F7EE), Color(0xFF9FB0AC)
     ),
     Palette(
         "siyah", "Tam Siyah",
@@ -90,6 +103,12 @@ val Body = FontFamily(
     Font(R.font.figtree_medium, FontWeight.Medium),
     Font(R.font.figtree_semibold, FontWeight.SemiBold),
 )
+
+/** Cam yüzey: arkadaki ışığı geçirir, üst kenarı ince parlar. */
+fun Modifier.glass(shape: Shape): Modifier = this
+    .clip(shape)
+    .background(C.Text.copy(alpha = 0.065f))
+    .border(1.dp, Brush.verticalGradient(listOf(C.Text.copy(alpha = 0.20f), C.Text.copy(alpha = 0.04f))), shape)
 
 private fun TextStyle.body() = copy(fontFamily = Body)
 

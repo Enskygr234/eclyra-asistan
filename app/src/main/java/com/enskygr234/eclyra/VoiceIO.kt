@@ -25,6 +25,8 @@ class VoiceIO(private val ctx: Context, private val cb: Callback) {
         fun onListenEnd(error: String?)
         fun onSpeakStart()
         fun onSpeakDone()
+        /** Doğal ses çalarken o anki ses şiddeti (0-1). */
+        fun onVoiceLevel(level: Float)
         /** Arka plan ses tanıma çalışmadı; Google'ın ses penceresiyle denenmeli. */
         fun onNeedDialog()
         /** Kullanıcıya kısa bilgi (ör. doğal ses kullanılamadı). */
@@ -32,7 +34,9 @@ class VoiceIO(private val ctx: Context, private val cb: Callback) {
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private val player = PcmPlayer()
+
+    @Volatile
+    private var player: PcmStream? = null
 
     @Volatile
     private var speakGen = 0
@@ -143,7 +147,7 @@ class VoiceIO(private val ctx: Context, private val cb: Callback) {
             listening = false
             val quiet = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             val msg = when {
-                quiet -> "Seni duyamadım, küreye dokunup tekrar konuş"
+                quiet -> "Seni duyamadım, aya dokunup tekrar konuş"
                 error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon izni yok"
                 error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                     "Ses tanıma için internet gerekiyor"
@@ -200,7 +204,7 @@ class VoiceIO(private val ctx: Context, private val cb: Callback) {
     }
 
     /** Gemini'nin doğal sesiyle konuş; olmazsa telefonun sesine dön. */
-    fun speakNatural(text: String, rate: Float, apiKey: String, voice: String) {
+    fun speakNatural(text: String, rate: Float, apiKey: String, voice: String, style: String) {
         val t = cleanForSpeech(text)
         if (t.isBlank()) {
             main.post { cb.onSpeakDone() }
@@ -209,13 +213,25 @@ class VoiceIO(private val ctx: Context, private val cb: Callback) {
         stopSpeaking()
         val gen = speakGen
         kotlin.concurrent.thread(name = "natural-voice") {
+            val out = PcmStream(rate) { lv -> main.post { if (gen == speakGen) cb.onVoiceLevel(lv) } }
+            var started = false
             try {
-                val audio = NaturalVoice.synth(apiKey, t, voice)
-                if (gen != speakGen) return@thread
-                main.post { cb.onSpeakStart() }
-                player.playBlocking(audio, rate)
-                if (gen == speakGen) main.post { cb.onSpeakDone() }
+                player = out
+                NaturalVoice.stream(apiKey, t, voice, style, cancelled = { gen != speakGen }) { pcm, hz ->
+                    if (gen == speakGen) {
+                        if (!started) {
+                            started = true
+                            main.post { if (gen == speakGen) cb.onSpeakStart() }
+                        }
+                        out.write(pcm, hz)
+                    }
+                }
+                out.finish()
+                if (player === out) player = null
+                main.post { if (gen == speakGen) cb.onSpeakDone() }
             } catch (e: Exception) {
+                out.finish()
+                if (player === out) player = null
                 if (gen != speakGen) return@thread
                 main.post {
                     cb.onNotice("Doğal ses şu an kullanılamadı, telefonun sesiyle konuşuyorum. (${Gemini.friendly(e)})")
@@ -225,11 +241,12 @@ class VoiceIO(private val ctx: Context, private val cb: Callback) {
         }
     }
 
-    fun isSpeaking() = tts?.isSpeaking == true || player.playing
+    fun isSpeaking() = tts?.isSpeaking == true || player != null
 
     fun stopSpeaking() {
         speakGen++
-        player.stop()
+        player?.stop()
+        player = null
         if (tts?.isSpeaking == true) tts?.stop()
     }
 
