@@ -28,7 +28,7 @@ class Prefs(ctx: Context) {
 
     /** Görünüm teması (ui/Theme.kt içindeki PALETTES kimliği). */
     var theme: String
-        get() = sp.getString("theme", "tutulma") ?: "tutulma"
+        get() = sp.getString("theme", "renkli") ?: "renkli"
         set(v) { sp.edit().putString("theme", v).apply() }
 
     var wakeWord: Boolean

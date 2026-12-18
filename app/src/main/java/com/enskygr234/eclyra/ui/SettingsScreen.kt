@@ -6,7 +6,6 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,7 +88,7 @@ fun SettingsScreen(
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), "Geri", tint = C.Text) }
-            Text("Ayarlar", color = C.Text, fontSize = 22.sp, fontFamily = Display, fontWeight = FontWeight.Medium)
+            Text("Ayarlar", color = C.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         }
 
         Column(
@@ -101,14 +99,9 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Section("Görünüm") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PALETTES.forEach { pal ->
-                        ThemeTile(pal, selected = C.palette.id == pal.id, modifier = Modifier.width(88.dp)) {
+                        ThemeTile(pal, selected = C.palette.id == pal.id, modifier = Modifier.weight(1f)) {
                             p.theme = pal.id
                             C.use(pal.id)
                         }
@@ -204,7 +197,7 @@ fun SettingsScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(cut(12.dp))
                             .background(C.Night)
                             .padding(12.dp)
                     ) {
@@ -264,10 +257,10 @@ fun SettingsScreen(
                             val on = p.voiceStyle == st.id
                             Text(
                                 st.label, color = if (on) C.Night else C.Text, fontSize = 14.sp, maxLines = 1,
-                                fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(cut(12.dp))
                                     .background(if (on) C.Accent else C.Card2)
                                     .clickable { p.voiceStyle = st.id; bump() }
                                     .padding(vertical = 12.dp)
@@ -383,7 +376,7 @@ fun SettingsScreen(
 
 @Composable
 private fun ThemeTile(pal: Palette, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = cut(12.dp)
     Column(
         modifier
             .clip(shape)
@@ -393,7 +386,7 @@ private fun ThemeTile(pal: Palette, selected: Boolean, modifier: Modifier, onCli
             .padding(bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        MiniEclipse(
+        MiniHologram(
             pal,
             Modifier
                 .fillMaxWidth()
@@ -419,12 +412,12 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(cut(12.dp))
             .background(C.Card)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, color = C.Text, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 18.sp)
+        Text(title, color = C.Text, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         content()
     }
 }
@@ -444,7 +437,7 @@ private fun Toggle(title: String, desc: String, value: Boolean, onChange: (Boole
         Spacer(Modifier.width(10.dp))
         Switch(
             checked = value, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = C.AccentDeep, checkedThumbColor = C.Text)
+            colors = SwitchDefaults.colors(checkedTrackColor = C.Accent, checkedThumbColor = C.Night)
         )
     }
 }

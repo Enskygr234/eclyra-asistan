@@ -147,7 +147,7 @@ class VoiceIO(private val ctx: Context, private val cb: Callback) {
             listening = false
             val quiet = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             val msg = when {
-                quiet -> "Seni duyamadım, aya dokunup tekrar konuş"
+                quiet -> "Seni duyamadım, Konuş'a dokunup tekrar dene"
                 error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon izni yok"
                 error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                     "Ses tanıma için internet gerekiyor"

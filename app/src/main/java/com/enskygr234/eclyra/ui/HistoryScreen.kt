@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -80,8 +79,7 @@ fun HistoryScreen(vm: AssistantViewModel, onBack: () -> Unit) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), "Geri", tint = C.Text) }
             Text(
-                "Sohbetler", color = C.Text, fontSize = 22.sp, fontFamily = Display,
-                fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
+                "Sohbetler", color = C.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
             )
             IconButton(onClick = { vm.newChat(); onBack() }) {
                 Icon(painterResource(R.drawable.ic_add), "Yeni sohbet", tint = C.Accent)
@@ -101,7 +99,7 @@ fun HistoryScreen(vm: AssistantViewModel, onBack: () -> Unit) {
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             placeholder = { Text("Sohbetlerde ara", color = C.Muted) },
-            singleLine = true, shape = RoundedCornerShape(20.dp),
+            singleLine = true, shape = cut(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="night">#FF0A0616</color>
-    <color name="violet">#FFA78BFA</color>
-    <color name="ic_bg">#FF140B2E</color>
+    <color name="night">#FF030D1B</color>
+    <color name="violet">#FF3DF2FF</color>
+    <color name="ic_bg">#FF061A31</color>
 </resources>

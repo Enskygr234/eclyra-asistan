@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -62,7 +61,7 @@ fun ListsScreen(prefs: Prefs, onBack: () -> Unit) {
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), "Geri", tint = C.Text) }
-            Text("Listelerim", color = C.Text, fontSize = 22.sp, fontFamily = Display, fontWeight = FontWeight.Medium)
+            Text("Listelerim", color = C.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         }
 
         LazyColumn(
@@ -106,7 +105,7 @@ fun ListsScreen(prefs: Prefs, onBack: () -> Unit) {
                 Modifier
                     .padding(16.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(cut(12.dp))
                     .background(C.Card2)
                     .padding(start = 18.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -132,14 +131,14 @@ private fun ListCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(cut(12.dp))
             .background(C.Card)
             .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 name.replaceFirstChar { it.titlecase(TR) }, color = C.Text, fontSize = 18.sp,
-                fontFamily = Display, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
             )
             IconButton(onClick = onDelete) {
                 Icon(painterResource(R.drawable.ic_delete), "Listeyi sil", tint = C.Muted, modifier = Modifier.size(20.dp))
@@ -149,7 +148,7 @@ private fun ListCard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(cut(12.dp))
                     .clickable(onClickLabel = "Tamamlandı") { onDone(k) }
                     .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -182,7 +181,7 @@ private fun AddField(
     OutlinedTextField(
         value = value, onValueChange = onChange,
         placeholder = { Text(hint, color = C.Muted) },
-        singleLine = true, shape = RoundedCornerShape(18.dp),
+        singleLine = true, shape = cut(12.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onAdd() }),
         trailingIcon = {

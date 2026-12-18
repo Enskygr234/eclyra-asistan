@@ -49,6 +49,8 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
     /** Doğal ses internetten hazırlanırken true (henüz ses çıkmıyor). */
     var voicePreparing by mutableStateOf(false)
         private set
+    /** Sohbet dökümü açık mı? Kapalıyken hologramlı ana ekran görünür. */
+    var chatOpen by mutableStateOf(false)
     /** Telefonun kendi sesi konuşuyor: gerçek ses şiddeti bilinmediği için hareket taklit edilir. */
     var phoneVoice by mutableStateOf(true)
         private set
@@ -311,6 +313,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
         chatId = null
         canRetry = false
         lastPrompt = null
+        chatOpen = false
     }
 
     fun openChat(id: String) {
@@ -324,6 +327,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app), VoiceIO.Call
         idSeq = (messages.maxOfOrNull { it.id } ?: 0L)
         chatId = id
         hint = null
+        chatOpen = true
     }
 
     fun deleteChat(id: String) {
