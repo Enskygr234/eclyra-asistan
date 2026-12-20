@@ -14,7 +14,7 @@
 | 🎙️ **Sesli sohbet** | Gemini ile Türkçe konuşur, cevapları sesli okur, soru sorunca seni tekrar dinler |
 | 🌙 **"Hey Eclyra"** | Uygulama kapalıyken de uyandırma sözünü duyar (ses telefonda işlenir) |
 | ⏰ **Alarm, sayaç, hatırlatma** | "Yarın 7'de alarm kur", "Akşam 8'de ilacımı hatırlat" |
-| 📞 **Arama ve mesaj** | Rehberden kişiyi bulup arar, SMS ve WhatsApp mesajı hazırlar |
+| 📞 **Arama ve mesaj** | Rehberden kişiyi bulup arar, SMS ve WhatsApp mesajı yazar. Ayarlar > Mesajlar'dan açarsan tuşa basmanı beklemeden gönderir |
 | 📍 **Konum** | "Anneme konumumu at", "Neredeyim?", yol tarifi, yakındaki yerler |
 | 🌤️ **Hava durumu** | Bulunduğun yer ya da istediğin şehir için 7 güne kadar tahmin |
 | 📱 **Telefon kontrolü** | Uygulama açma, fener, ses seviyesi, müzik kontrolü, ayar sayfaları |
@@ -23,7 +23,7 @@
 | 🎨 **Temalar** | Çok renkli, Mavi ve Ateş (ana ekrandaki palet ya da Ayarlar → Görünüm) |
 | ⚡ **Hızlı erişim** | Bildirim panelindeki Eclyra kutucuğu ve simgeye uzun basınca çıkan kısayollar |
 | 🧠 **Hafıza** | "Bunu hatırla: …" dediğin bilgileri sonraki sohbetlerde kullanır |
-| 🔎 **Güncel bilgi** | Haber, maç skoru, döviz, nöbetçi eczane… Google'da araştırıp kaynağıyla söyler |
+| 🔎 **Güncel bilgi** | Haber, maç skoru, döviz, nöbetçi eczane… Google'da araştırıp kaynağıyla söyler; verdiğin web sayfasını okuyup özetler |
 | 🗣️ **Doğal ses** | Gemini'nin insan gibi konuşan sesi, 8 farklı ses seçeneği |
 | 🔔 **Bildirimler** | "Son mesajlarımı oku", mesajlara uygulamayı açmadan sesle cevap, gelen mesajları sesli duyurma |
 | 💬 **Sohbet geçmişi** | Sohbetler kaydedilir, eski sohbete dönüp devam edilebilir |

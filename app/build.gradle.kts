@@ -20,7 +20,8 @@ android {
         // Kişisel derleme: GitHub Secrets'taki anahtar APK'ya gömülür (kodda yer almaz)
         val gk = (System.getenv("GEMINI_API_KEY") ?: "").trim().replace("\"", "")
         buildConfigField("String", "GEMINI_KEY", "\"$gk\"")
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + if (System.getenv("DENEME") != null) listOf("x86_64") else emptyList() }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -74,6 +75,8 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")

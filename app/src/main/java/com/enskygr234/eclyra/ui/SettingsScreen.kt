@@ -65,6 +65,7 @@ fun SettingsScreen(
     onRequestSms: () -> Unit,
     overlayGranted: Boolean,
     notifAccess: Boolean,
+    sendAccess: Boolean,
 ) {
     val ctx = LocalContext.current
     val p = vm.prefs
@@ -307,6 +308,36 @@ fun SettingsScreen(
                 )
             }
 
+            Section("Mesajlar") {
+                Toggle(
+                    "Mesajı kendisi göndersin",
+                    "\"Ahmet'e yaz, geliyorum\" dersin; mesajı hazırlayıp gönderirim, tuşa basmazsın. Kapalıyken gönder tuşuna sen basarsın.",
+                    p.autoSend
+                ) {
+                    p.autoSend = it; bump()
+                    if (it) onRequestSms()
+                }
+                if (p.autoSend) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (sendAccess) "✓ WhatsApp için de hazır."
+                            else "WhatsApp için bir izin daha gerekiyor: açılan listede \"Eclyra: mesajı kendisi göndersin\" satırını aç.",
+                            color = if (sendAccess) C.Glow else C.Muted, fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (!sendAccess) {
+                            OutlinedButton(onClick = {
+                                ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }) { Text("İzin ver") }
+                        }
+                    }
+                    if (!sendAccess) Text(
+                        "Satır gri/kısıtlı görünürse: Ayarlar > Uygulamalar > Eclyra > sağ üstteki ⋮ > \"Kısıtlanmış ayarlara izin ver\", sonra tekrar dene.",
+                        color = C.Muted, fontSize = 13.sp
+                    )
+                }
+            }
+
             Section("Bildirimler") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -344,14 +375,6 @@ fun SettingsScreen(
             }
 
             Section("Telefon") {
-                Toggle(
-                    "SMS'leri doğrudan gönder",
-                    "Kapalıyken mesaj ekranı hazır açılır, gönder tuşuna sen basarsın. Açıkken direkt gönderirim.",
-                    p.directSms
-                ) {
-                    p.directSms = it; bump()
-                    if (it) onRequestSms()
-                }
                 OutlinedButton(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
                     Text("İzinleri ver (mikrofon, rehber, arama, konum, bildirim)")
                 }

@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private var screen by mutableStateOf("chat")
     private var overlayGranted by mutableStateOf(false)
     private var notifAccess by mutableStateOf(false)
+    private var sendAccess by mutableStateOf(false)
     private var listenAfterPermission = false
     private var photoUri: Uri? = null
 
@@ -124,7 +125,8 @@ class MainActivity : ComponentActivity() {
                         onRequestPermissions = { permLauncher.launch(basePermissions) },
                         onRequestSms = { smsLauncher.launch(Manifest.permission.SEND_SMS) },
                         overlayGranted = overlayGranted,
-                        notifAccess = notifAccess
+                        notifAccess = notifAccess,
+                        sendAccess = sendAccess
                     )
                 } else {
                     ChatScreen(
@@ -200,6 +202,7 @@ class MainActivity : ComponentActivity() {
         visible = true
         overlayGranted = Settings.canDrawOverlays(this)
         notifAccess = NotifListener.hasAccess(this)
+        sendAccess = AutoSend.allowed(this)
         // Uygulama açıkken arka plandaki dinleme mikrofonu bırakır
         if (vm.prefs.wakeWord && WakeModel.ready(this) && has(Manifest.permission.RECORD_AUDIO)) {
             WakeWordService.startPaused(this)

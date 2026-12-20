@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "EclyraAsistan"
 include(":app")
+// Sadece sanal telefon testinde: WhatsApp'ın yerini tutan küçük uygulama
+if (System.getenv("DENEME") != null) include(":deneme")

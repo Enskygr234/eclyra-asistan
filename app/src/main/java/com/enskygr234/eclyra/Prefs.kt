@@ -35,7 +35,8 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("wake_word", false)
         set(v) { sp.edit().putBoolean("wake_word", v).apply() }
 
-    var directSms: Boolean
+    /** Mesajları (SMS ve WhatsApp) tuşa basılmasını beklemeden gönder. */
+    var autoSend: Boolean
         get() = sp.getBoolean("direct_sms", false)
         set(v) { sp.edit().putBoolean("direct_sms", v).apply() }
 

@@ -2,9 +2,14 @@ package com.enskygr234.eclyra
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.KeyguardManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -27,6 +32,7 @@ import android.telephony.SmsManager
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -44,6 +50,9 @@ import java.util.Locale
 import kotlin.coroutines.resume
 
 class ToolError(message: String) : Exception(message)
+
+/** İşlem, kullanıcı sözle onaylamadan yapılmayacak. */
+private class NeedsYes(what: String) : Exception(what)
 
 /** Bir aracın sonucu: modele dönen JSON ve sohbette gösterilecek kısa not. */
 data class ToolResult(val data: JSONObject, val note: String? = null)
@@ -100,9 +109,9 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
             listOf(s("name", "Aranan isim")), listOf("name")))
         f.put(fn("call", "Bir kişiyi ya da numarayı arar.",
             listOf(s("contact", "Rehberdeki isim ya da telefon numarası")), listOf("contact")))
-        f.put(fn("send_sms", "SMS mesajı hazırlar ya da gönderir.",
+        f.put(fn("send_sms", if (prefs.autoSend) "SMS gönderir." else "SMS'i yazılı halde açar, kullanıcı gönderir.",
             listOf(s("contact", "İsim ya da numara"), s("message", "Mesaj metni")), listOf("contact", "message")))
-        f.put(fn("send_whatsapp", "WhatsApp'ta kişinin sohbetini mesaj yazılı halde açar.",
+        f.put(fn("send_whatsapp", if (autoWhatsapp()) "WhatsApp'tan mesaj gönderir." else "WhatsApp'ta kişinin sohbetini mesaj yazılı halde açar.",
             listOf(s("contact", "İsim ya da numara"), s("message", "Mesaj metni")), listOf("contact", "message")))
         f.put(fn("share_location", "Kullanıcının şu anki konumunu harita linki olarak paylaşır.",
             listOf(s("contact", "Kime gönderileceği (isim/numara). Boşsa paylaşım menüsü açılır."),
@@ -129,6 +138,8 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
             listOf("query")))
         f.put(fn("web_lookup", "Google'da araştırıp güncel bilgiyi bulur ve özetler: haberler, maç skorları, döviz/altın, fiyatlar, nöbetçi eczane, etkinlikler, güncel her şey.",
             listOf(s("query", "Ne araştırılacak; yer ve zaman bilgisini de ekle")), listOf("query")))
+        f.put(fn("read_page", "Bir web sayfasını açmadan okur, yazısını döndürür.",
+            listOf(s("url", "Sayfanın adresi")), listOf("url")))
         f.put(fn("web_search", "Kullanıcı özellikle tarayıcıda açmak isterse Google aramasını tarayıcıda açar.", listOf(s("query", "Arama")), listOf("query")))
         f.put(fn("open_url", "Bir web adresini açar.", listOf(s("url", "Adres")), listOf("url")))
         f.put(fn("add_calendar_event", "Takvime etkinlik ekleme ekranını doldurup açar.",
@@ -162,10 +173,29 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
         return JSONArray().put(JSONObject().put("functionDeclarations", f))
     }
 
+    // ---------- güvenlik ----------
+
+    /** Bu turda bildirim ya da web sayfası okundu mu? Okunan yazı "şuna mesaj at" diyorsa kullanıcıya sorulmadan yapılmasın. */
+    private var outside = false
+    /** Aramalardan çıkan adresler. */
+    private val found = mutableSetOf<String>()
+
+    fun newTurn() {
+        outside = false
+    }
+
+    private fun guard(what: String) {
+        if (outside) throw NeedsYes(what)
+    }
+
+    private fun autoWhatsapp() = prefs.autoSend && AutoSend.instance != null
+
     // ---------- Çalıştırma ----------
 
     suspend fun run(name: String, args: JSONObject): ToolResult = try {
         withContext(Dispatchers.IO) { dispatch(name, args) }
+    } catch (e: NeedsYes) {
+        ToolResult(JSONObject().put("ok", false).put("result", "onay gerekli: ${e.message}"))
     } catch (e: ToolError) {
         ToolResult(JSONObject().put("error", e.message), "⚠️ ${e.message}")
     } catch (e: SecurityException) {
@@ -195,6 +225,7 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
         "media_control" -> media(a)
         "play_music" -> playMusic(a)
         "web_lookup" -> webLookup(a)
+        "read_page" -> readPage(a)
         "web_search" -> {
             val q = a.optString("query")
             start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + enc(q))))
@@ -203,6 +234,7 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
         "open_url" -> {
             var u = a.optString("url").trim()
             if (!u.startsWith("http")) u = "https://$u"
+            if (u !in found) guard("Açılacak adres: $u")
             start(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
             ok("Açıldı", "🌐 $u")
         }
@@ -310,7 +342,8 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
     private fun start(i: Intent) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
-            ctx.startActivity(i)
+            // Eclyra arkadayken ekran açmaya sadece erişilebilirlik servisinin izni var
+            (AutoSend.instance ?: ctx).startActivity(i)
         } catch (e: ActivityNotFoundException) {
             throw ToolError("Bunu açabilecek bir uygulama bulunamadı")
         }
@@ -498,24 +531,52 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
 
     private fun call(a: JSONObject): ToolResult {
         val c = resolve(a.getString("contact"))
+        guard("${c.name} aranacak")
         val uri = Uri.parse("tel:" + Uri.encode(c.number))
         if (has(Manifest.permission.CALL_PHONE)) start(Intent(Intent.ACTION_CALL, uri))
         else start(Intent(Intent.ACTION_DIAL, uri))
         return ok("${c.name} aranıyor", "📞 ${c.name} aranıyor")
     }
 
-    private fun sendSms(a: JSONObject): ToolResult {
+    private suspend fun sendSms(a: JSONObject): ToolResult {
         val c = resolve(a.getString("contact"))
         val msg = a.getString("message")
-        if (prefs.directSms && has(Manifest.permission.SEND_SMS)) {
+        if (prefs.autoSend && has(Manifest.permission.SEND_SMS)) {
+            guard("${c.name} kişisine SMS: $msg")
             val sms: SmsManager = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java)
             else @Suppress("DEPRECATION") SmsManager.getDefault()
             val parts = sms.divideMessage(msg)
-            sms.sendMultipartTextMessage(c.number, null, parts, null, null)
-            return ok("SMS gönderildi", "✉️ ${c.name} kişisine SMS gönderildi")
+            return when (sendAndWait(sms, c.number, parts)) {
+                true -> ok("SMS gönderildi", "✉️ ${c.name}: $msg")
+                false -> throw ToolError("SMS gönderilemedi. Şebeke ya da SMS paketi yok olabilir.")
+                null -> ok("SMS yola çıktı ama gittiği henüz doğrulanmadı", "✉️ ${c.name}: $msg")
+            }
         }
         start(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(c.number))).putExtra("sms_body", msg))
         return ok("Mesaj ekranı hazır, kullanıcı gönder tuşuna basacak", "✉️ ${c.name} için SMS hazırlandı")
+    }
+
+    /** Operatör kabul ederse true, hata verirse false, 20 saniyede haber gelmezse null. */
+    private suspend fun sendAndWait(sms: SmsManager, number: String, parts: ArrayList<String>): Boolean? {
+        val action = "${ctx.packageName}.SMS_${System.nanoTime()}"
+        val done = CompletableDeferred<Boolean>()
+        var left = parts.size
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                if (resultCode != Activity.RESULT_OK) done.complete(false)
+                else if (--left == 0) done.complete(true)
+            }
+        }
+        ContextCompat.registerReceiver(ctx, r, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        return try {
+            val pis = ArrayList(parts.indices.map {
+                PendingIntent.getBroadcast(ctx, it, Intent(action).setPackage(ctx.packageName), PendingIntent.FLAG_IMMUTABLE)
+            })
+            sms.sendMultipartTextMessage(number, null, parts, pis, null)
+            withTimeoutOrNull(20_000) { done.await() }
+        } finally {
+            ctx.unregisterReceiver(r)
+        }
     }
 
     private fun whatsappIntent(number: String?, text: String): Intent {
@@ -533,9 +594,21 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
         false
     }
 
-    private fun sendWhatsapp(a: JSONObject): ToolResult {
-        val c = resolve(a.getString("contact"))
-        start(whatsappIntent(intlNumber(c.number), a.getString("message")))
+    private suspend fun sendWhatsapp(a: JSONObject): ToolResult = whatsapp(resolve(a.getString("contact")), a.getString("message"))
+
+    private suspend fun whatsapp(c: Contact, msg: String): ToolResult {
+        if (ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+            throw ToolError("Telefon kilitli, WhatsApp açılamıyor. Kullanıcı kilidi açsın ya da SMS ile göndermeyi öner.")
+        val open = { start(whatsappIntent(intlNumber(c.number), msg)) }
+        if (autoWhatsapp()) {
+            guard("${c.name} kişisine WhatsApp: $msg")
+            return if (AutoSend.send(ctx, msg, open)) ok("WhatsApp mesajı gönderildi", "💬 ${c.name}: $msg")
+            else ToolResult(
+                JSONObject().put("ok", false).put("result", "Mesajın gönderildiği doğrulanamadı. Kişi WhatsApp kullanmıyor olabilir. Kullanıcı WhatsApp ekranına baksın; kendiliğinden yeniden deneme."),
+                "⚠️ WhatsApp: ${c.name}, gönderildiği doğrulanamadı"
+            )
+        }
+        open()
         return ok("WhatsApp sohbeti mesaj yazılı açıldı, kullanıcı gönder tuşuna basacak", "💬 WhatsApp: ${c.name}")
     }
 
@@ -617,11 +690,11 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
         }
         val c = resolve(contact)
         return if (via.startsWith("sms")) {
-            sendSms(JSONObject().put("contact", c.number).put("message", text))
-            ok("Konum SMS ile ${c.name} kişisine hazırlandı/gönderildi", "📍 Konum → ${c.name} (SMS)")
+            val r = sendSms(JSONObject().put("contact", c.number).put("message", text))
+            ToolResult(r.data, "📍 Konum → ${c.name} (SMS)")
         } else {
-            start(whatsappIntent(intlNumber(c.number), text))
-            ok("Konum WhatsApp'ta ${c.name} için hazır, kullanıcı gönder tuşuna basacak", "📍 Konum → ${c.name} (WhatsApp)")
+            val r = whatsapp(c, text)
+            ToolResult(r.data, if (r.data.optBoolean("ok")) "📍 Konum → ${c.name} (WhatsApp)" else r.note)
         }
     }
 
@@ -753,9 +826,26 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
             JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", prompt)))
         )
         val tools = JSONArray().put(JSONObject().put("google_search", JSONObject()))
-        val resp = Gemini.generateAuto(prefs, null, contents, tools)
-        val answer = Gemini.textOf(resp)
-        if (answer.isEmpty()) throw ToolError("Aramadan sonuç çıkmadı")
+        outside = true
+        val resp = try {
+            Gemini.generateAuto(prefs, null, contents, tools)
+        } catch (e: GeminiException) {
+            null // Google aramasının ücretsiz hakkı dolmuş olabilir: interneti kendimiz tara
+        }
+        val answer = resp?.let { Gemini.textOf(it) }.orEmpty()
+        if (resp == null || answer.isEmpty()) {
+            val list = Web.search(q)
+            val from = mutableListOf<String>()
+            for (k in 0 until list.length()) {
+                val o = list.getJSONObject(k)
+                found += o.optString("url")
+                from += o.optString("source")
+            }
+            return ToolResult(
+                JSONObject().put("results", list).put("hint", "Bunlar başlık ve özet. Ayrıntı gerekiyorsa read_page ile oku; burada yoksa bulamadığını söyle."),
+                "🔎 İnternet: $q\nKaynak: " + from.filter { it.isNotBlank() }.distinct().take(3).joinToString(", ")
+            )
+        }
         val sources = JSONArray()
         val names = mutableListOf<String>()
         resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("groundingMetadata")
@@ -763,12 +853,21 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
                 for (k in 0 until minOf(ch.length(), 4)) {
                     val w = ch.getJSONObject(k).optJSONObject("web") ?: continue
                     val title = w.optString("title")
+                    found += w.optString("uri")
                     sources.put(JSONObject().put("title", title).put("url", w.optString("uri")))
                     if (title.isNotBlank()) names += title
                 }
             }
         val note = "🔎 Google: $q" + if (names.isNotEmpty()) "\nKaynak: " + names.distinct().take(3).joinToString(", ") else ""
         return ToolResult(JSONObject().put("answer", answer).put("sources", sources), note)
+    }
+
+    private fun readPage(a: JSONObject): ToolResult {
+        val url = a.optString("url").trim()
+        if (url !in found) guard("Okunacak adres: $url")
+        val page = Web.read(url)
+        outside = true
+        return ToolResult(page, "🌐 ${page.optString("title").ifBlank { url }}")
     }
 
     // ---------- uygulamalar / cihaz ----------
@@ -928,6 +1027,7 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
                 (app.isEmpty() || normTr(n.app).contains(app) || n.pkg.contains(app.replace(" ", ""))) &&
                 (from.isEmpty() || normTr(n.title).contains(from))
         }.take(count)
+        outside = true
         val arr = JSONArray()
         list.forEach {
             arr.put(
@@ -943,6 +1043,7 @@ class Tools(private val ctx: Context, private val prefs: Prefs) {
         needNotifAccess()
         val item = NotifListener.find(a.getInt("id")) ?: throw ToolError("Bu bildirim artık yok")
         val msg = a.getString("message")
+        guard("${item.title} kişisine cevap: $msg")
         NotifListener.reply(ctx, item, msg)
         return ok("Cevap gönderildi", "↩️ ${item.app} · ${item.title}: $msg")
     }

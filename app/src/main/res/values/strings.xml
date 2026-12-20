@@ -7,4 +7,5 @@
     <string name="sc_camera_long">Fotoğraftan soru çöz</string>
     <string name="sc_new">Yeni sohbet</string>
     <string name="sc_new_long">Yeni sohbet başlat</string>
+    <string name="auto_send_desc">\"Ahmet\'e WhatsApp\'tan yaz\" dediğinde hazırlanan mesajın gönder tuşuna senin yerine basar. Sadece WhatsApp ekranında ve sadece senin istediğin mesaj için çalışır. Ekrandaki hiçbir şeyi kaydetmez, hiçbir yere göndermez.</string>
 </resources>
